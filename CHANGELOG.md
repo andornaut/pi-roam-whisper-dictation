@@ -8,3 +8,4 @@
 - A dependency-free Wyoming TCP client with timeouts and cancellation.
 - Owner-controlled endpoint, model and language environment settings.
 - Protocol, upload-validation and browser-flow tests.
+- Separate protocol, upload-lifecycle and composer-state module boundaries.

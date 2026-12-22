@@ -1,7 +1,47 @@
 import assert from "node:assert/strict";
+import { Socket } from "node:net";
 import { it } from "node:test";
 import { endpointFromEnv, transcribePcm } from "../wyoming.ts";
+import { EventReader, encodeEvent } from "../wyoming-protocol.ts";
 import { startFakeWyoming } from "./fake-wyoming.ts";
+
+it("encodes exact Wyoming wire bytes", () => {
+	const payload = Buffer.from([0, 255, 10]);
+	assert.deepEqual(
+		encodeEvent("audio-chunk", { x: 1 }, payload),
+		Buffer.concat([
+			Buffer.from('{"type":"audio-chunk","version":"1.12.0","data_length":7,"payload_length":3}\n{"x":1}', "utf8"),
+			payload,
+		]),
+	);
+	assert.equal(encodeEvent("audio-stop").toString("utf8"), '{"type":"audio-stop","version":"1.12.0"}\n');
+});
+
+it("parses fragmented Wyoming frames in order", async () => {
+	const socket = new Socket();
+	const reader = new EventReader(socket);
+	const signal = AbortSignal.timeout(1_000);
+	const bytes = Buffer.concat([
+		encodeEvent("transcript-chunk", { text: "Never" }, Buffer.from([1, 2])),
+		encodeEvent("transcript", { text: "Never mind.", language: "en" }),
+	]);
+	try {
+		socket.emit("data", bytes.subarray(0, 7));
+		socket.emit("data", bytes.subarray(7));
+		assert.deepEqual(await reader.read(signal), {
+			type: "transcript-chunk",
+			data: { text: "Never" },
+			payload: Buffer.from([1, 2]),
+		});
+		assert.deepEqual(await reader.read(signal), {
+			type: "transcript",
+			data: { text: "Never mind.", language: "en" },
+			payload: undefined,
+		});
+	} finally {
+		socket.destroy();
+	}
+});
 
 it("uses the local endpoint by default and validates custom endpoint settings", () => {
 	assert.deepEqual(endpointFromEnv({}), {

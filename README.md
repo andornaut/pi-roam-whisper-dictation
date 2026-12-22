@@ -98,9 +98,12 @@ The tests cover PCM conversion and base64, Wyoming framing and cancellation, ord
 Source | Purpose
 --- | ---
 `audio.ts` | Browser recording conversion and base64
-`wyoming.ts` | Endpoint parsing, Wyoming framing, PCM streaming, transcripts and cancellation
-`server.ts` | Bounded in-memory uploads and the seeded transcription method
-`web.tsx` | Composer controls, status and errors
+`wyoming-protocol.ts` | Wyoming frame encoding and incremental socket parsing
+`wyoming.ts` | Endpoint parsing and transcription orchestration
+`uploads.ts` | Upload validation, expiry, concurrency and cancellation
+`server.ts` | Seeded service wiring and caller signals
+`use-dictation.ts` | Recording state, uploads and effect cleanup
+`web.tsx` | Presentational composer controls
 `contract.ts` | Chunked upload API and its Use permission
 
 After changing `package.json` or its lockfile, run `npm install --ignore-scripts` and restart Pi Roam. A foreground server must be restarted by its operator. Until then, the Plugins page can keep showing `needs install` even when the current code has loaded and passed its checks.
