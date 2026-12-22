@@ -59,6 +59,27 @@ Variable | Default | Purpose
 
 The client sends Wyoming protocol version `1.12.0` and accepts final and streaming transcript events.
 
+### Example: our current configuration
+
+The effective settings are evaluated in endpoint, model, language order. Only the endpoint is explicitly overridden in the service drop-in. The model and language entries below show their defaults so the example is complete. Custom model and language overrides, live partial transcripts and automatic sending are not enabled.
+
+```ini
+# /path/to/pi/whisper-endpoint.conf
+[Service]
+Environment=PI_ROAM_WHISPER_URI=tcp://whisper.example.com:10300
+Environment=PI_ROAM_WHISPER_MODEL=auto
+Environment=PI_ROAM_WHISPER_LANGUAGE=en
+```
+
+The hostname alias keeps the endpoint stable when a container address changes. The Wyoming server chooses the model with `auto`, while `en` makes the transcription language explicit. The endpoint uses Wyoming's default TCP port and contains no credentials, query string or fragment. The hostname and path are documentation placeholders.
+
+With this configuration:
+
+- The browser records audio, converts it to 16 kHz signed 16-bit mono PCM and uploads ordered chunks to the Pi Roam server.
+- The Pi Roam server connects to `whisper.example.com:10300` and requests the `auto` model with language `en`.
+- The final transcript is inserted at the caret for review and editing. It is never sent automatically.
+- Pi Roam `^1.11.0` and a secure browser context, normally HTTPS or localhost, are required. The endpoint refers to the Pi Roam server machine, not the browser machine. Wyoming TCP is not encrypted, so use loopback or a trusted private network.
+
 ## Privacy and safety
 
 Audio follows this path:
@@ -85,35 +106,24 @@ The microphone is stopped on success, failure, cancellation and component unmoun
 
 ## Developing
 
-Checks require Make, Bash, Git, GNU coreutils/findutils and Docker. CI uses Docker `29.10.2`. The [container check contract](./docs/container-checks.md) defines command direction, isolation, image choice and ownership.
+Requires Node.js 26.15.1, Make, Bash, Git, GNU coreutils/findutils and Docker.
 
 ```bash
-make check  # Static checks, all tests, markdownlint, ShellCheck and package dry run
-make lint   # Static checks, markdownlint and ShellCheck
-make test   # Unit, protocol and browser tests
-make build  # Package dry run
+make check
+make lint
+make test
+make build
 ```
 
-The full gate runs in isolated containers with a read-only public source view and writable container copy. Artifacts remain in scratch. The tests cover PCM conversion and base64, Wyoming framing and cancellation, ordered upload validation, and the composer flow with mocked microphone and audio contexts.
+For host-side checks:
 
-Source | Purpose
---- | ---
-`audio.ts` | Browser recording conversion and base64
-`wyoming-protocol.ts` | Wyoming frame encoding and incremental socket parsing
-`wyoming.ts` | Endpoint parsing and transcription orchestration
-`uploads.ts` | Upload validation, expiry, concurrency and cancellation
-`server.ts` | Seeded service wiring and caller signals
-`use-dictation.ts` | Recording state, uploads and effect cleanup
-`web.tsx` | Presentational composer controls
-`contract.ts` | Chunked upload API and its Use permission
-`tests/container/stock` | Canonical container isolation and cleanup
-`tests/container/check-stock` | Make-target entry point
-`tests/container/checks` | Project-owned check commands
-`tests/container/markdown` | Frozen markdownlint invocation
-
-The microphone, stop and equalizer icons are imported directly from `@earendil-works/elanor-icons-react` because Pi Roam does not provide those modules as host packages. This dependency is intentional, and only the three used icon modules are bundled.
-
-After changing `package.json` or its lockfile, run `npm install --ignore-scripts` and restart Pi Roam. A foreground server must be restarted by its operator. Until then, the Plugins page can keep showing `needs install` even when the current code has loaded and passed its checks.
+```bash
+npm install --ignore-scripts
+npm run format
+npm run check
+npm test
+npm run test:page
+```
 
 ## License
 
