@@ -103,7 +103,10 @@ export function useDictation({ insert, focus, where }: DictationOptions) {
 		if (operationRef.current === operation) operationRef.current = undefined;
 	};
 	const clearCleanupError = (operation: Operation) => {
-		setCleanupErrors((current) => current.filter((entry) => entry.operation !== operation));
+		setCleanupErrors((current) => {
+			const next = current.filter((entry) => entry.operation !== operation);
+			return next.length === current.length ? current : next;
+		});
 	};
 	const reportCleanupError = (operation: Operation, message: string) => {
 		setCleanupErrors((current) => {
@@ -114,18 +117,27 @@ export function useDictation({ insert, focus, where }: DictationOptions) {
 	};
 	const cancelUpload = async (operation: Operation) => {
 		const owned = operation.upload;
-		if (owned === undefined) return;
-		try {
-			const result = await owned.cancel();
-			if (result.kind === "failed" && !result.error.includes("unknown or expired upload")) {
-				reportCleanupError(operation, `Could not cancel upload ${owned.id}: ${result.error}`);
-				return;
-			}
-			if (operation.upload === owned) operation.upload = undefined;
+		if (owned === undefined) {
 			clearCleanupError(operation);
-		} catch (cause) {
-			reportCleanupError(operation, `Could not cancel upload ${owned.id}: ${errorText(cause)}`);
+			return;
 		}
+		let result: CancelResult;
+		try {
+			result = await owned.cancel();
+		} catch (cause) {
+			result = { kind: "failed", error: errorText(cause) };
+		}
+		// A finish or another cancellation may already have settled this upload. Its late result must not recreate error state.
+		if (operation.upload !== owned) {
+			clearCleanupError(operation);
+			return;
+		}
+		if (result.kind === "failed" && !result.error.includes("unknown or expired upload")) {
+			reportCleanupError(operation, `Could not cancel upload ${owned.id}: ${result.error}`);
+			return;
+		}
+		operation.upload = undefined;
+		clearCleanupError(operation);
 	};
 	const completeOperation = (operation: Operation, next: Phase, message?: string) => {
 		const current = operationRef.current === operation;
@@ -213,10 +225,7 @@ export function useDictation({ insert, focus, where }: DictationOptions) {
 	};
 
 	const startRecording = async () => {
-		if (cleanupError !== undefined) {
-			void cancelUpload(cleanupError.operation);
-			return;
-		}
+		if (cleanupError !== undefined) return;
 		if (phaseRef.current !== "idle" && phaseRef.current !== "error") return;
 		if (service === undefined) {
 			setError("Whisper dictation is unavailable in this space");
@@ -299,13 +308,12 @@ export function useDictation({ insert, focus, where }: DictationOptions) {
 		focus();
 	};
 	const activate = () => {
-		if (cleanupError !== undefined) {
-			void cancelUpload(cleanupError.operation);
-			return;
-		}
 		const operation = operationRef.current;
 		if (operation?.phase === "recording") void stopAndTranscribe(operation);
 		else if (phase !== "converting" && phase !== "uploading" && phase !== "transcribing") void startRecording();
+	};
+	const retryCleanup = () => {
+		if (cleanupError !== undefined) void cancelUpload(cleanupError.operation);
 	};
 
 	const cleanup = useEffectEvent(() => {
@@ -327,6 +335,7 @@ export function useDictation({ insert, focus, where }: DictationOptions) {
 		error,
 		busy,
 		cleanupError,
+		retryCleanup,
 		cancel: cancelCurrent,
 		activate,
 	};

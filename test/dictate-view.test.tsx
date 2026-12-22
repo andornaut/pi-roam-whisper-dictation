@@ -25,6 +25,8 @@ let deferFinish = false;
 let releaseFinishes: (() => void)[] = [];
 let deferAppend = false;
 let releaseAppends: (() => void)[] = [];
+let deferCancel = false;
+let releaseCancels: ((error?: Error) => void)[] = [];
 let failCancel = false;
 
 function microphoneStream(): MediaStream {
@@ -120,6 +122,8 @@ beforeEach(async () => {
 	releaseFinishes = [];
 	deferAppend = false;
 	releaseAppends = [];
+	deferCancel = false;
+	releaseCancels = [];
 	failCancel = false;
 	inserted = [];
 	focused = 0;
@@ -164,6 +168,14 @@ beforeEach(async () => {
 					},
 					cancel: async (args: Record<string, unknown>) => {
 						calls.push({ method: "cancel", args });
+						if (deferCancel) {
+							return new Promise<null>((resolve, reject) => {
+								releaseCancels.push((error?: Error) => {
+									if (error === undefined) resolve(null);
+									else reject(error);
+								});
+							});
+						}
 						if (failCancel) throw new Error("cancel failed");
 						return null;
 					},
@@ -347,6 +359,26 @@ it("surfaces and retries a failed upload cancellation", async () => {
 	assert.deepEqual(inserted, []);
 });
 
+it("ignores a late cancellation failure after cleanup succeeded", async () => {
+	deferAppend = true;
+	deferCancel = true;
+	await startDictation();
+	await page.user.click(await page.screen.findByRole("button", { name: "Stop and transcribe" }));
+	await waitFor(() => assert.equal(calls.filter((call) => call.method === "append").length, 1));
+	await page.user.click(await page.screen.findByRole("button", { name: "Cancel dictation" }));
+	releaseAppends.shift()!();
+	await waitFor(() => assert.equal(calls.filter((call) => call.method === "cancel").length, 2));
+	releaseCancels[1]!();
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	releaseCancels[0]!(new Error("late cancel failed"));
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	assert.equal(page.screen.queryByText(/Could not cancel upload/), null);
+	assert.equal(page.screen.queryByRole("button", { name: "Retry upload cleanup" }), null);
+	await startDictation();
+	await page.user.click(await page.screen.findByRole("button", { name: "Cancel dictation" }));
+	assert.deepEqual(inserted, []);
+});
+
 it("retries queued cleanup failures without losing earlier uploads", async () => {
 	deferBegin = true;
 	await startDictation();
@@ -373,6 +405,27 @@ it("retries queued cleanup failures without losing earlier uploads", async () =>
 	);
 	releaseFinishes.shift()!();
 	assert.deepEqual(inserted, []);
+});
+
+it("keeps stop available while an older cleanup needs retry", async () => {
+	deferBegin = true;
+	await startDictation();
+	await page.user.click(await page.screen.findByRole("button", { name: "Stop and transcribe" }));
+	await page.user.click(await page.screen.findByRole("button", { name: "Cancel dictation" }));
+	deferBegin = false;
+	await startDictation();
+	failCancel = true;
+	releaseBegin?.();
+	await page.screen.findByText(/Could not cancel upload upload-1/);
+	await page.screen.findByText(/Recording · \d+s/);
+	const stop = await page.screen.findByRole("button", { name: "Stop and transcribe" });
+	assert.equal((stop as HTMLButtonElement).disabled, false);
+	assert.notEqual(page.screen.queryByRole("button", { name: "Retry upload cleanup" }), null);
+	await page.user.click(stop);
+	await waitFor(() => assert.deepEqual(inserted, ["Never mind. "]));
+	failCancel = false;
+	await page.user.click(await page.screen.findByRole("button", { name: "Retry upload cleanup" }));
+	await waitFor(() => assert.equal(page.screen.queryByText(/Could not cancel upload/), null));
 });
 
 it("shows an unavailable service instead of a silent disabled button", async () => {

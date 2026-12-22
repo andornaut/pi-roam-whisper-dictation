@@ -18,21 +18,25 @@ export default defineFacet((_host, self) => {
 
 export function Dictate({ insert, focus, where }: ComposerButtonProps) {
 	const { t } = useMessages(messages);
-	const { service, availability, phase, seconds, progress, error, busy, cleanupError, cancel, activate } =
-		useDictation({
-			insert,
-			focus,
-			where,
-		});
-	const label = cleanupError
-		? t("retryCleanup")
-		: phase === "recording"
-			? t("stop")
-			: busy
-				? t("working")
-				: phase === "error"
-					? t("retry")
-					: t("dictate");
+	const {
+		service,
+		availability,
+		phase,
+		seconds,
+		progress,
+		error,
+		busy,
+		cleanupError,
+		retryCleanup,
+		cancel,
+		activate,
+	} = useDictation({
+		insert,
+		focus,
+		where,
+	});
+	const label =
+		phase === "recording" ? t("stop") : busy ? t("working") : phase === "error" ? t("retry") : t("dictate");
 	const availabilityStatus =
 		service === undefined && phase === "idle"
 			? availability === "loading"
@@ -40,7 +44,6 @@ export function Dictate({ insert, focus, where }: ComposerButtonProps) {
 				: t("unavailableDictation")
 			: undefined;
 	const status =
-		cleanupError?.message ??
 		availabilityStatus ??
 		(phase === "recording"
 			? t("recording", seconds)
@@ -57,12 +60,23 @@ export function Dictate({ insert, focus, where }: ComposerButtonProps) {
 			<IconButton
 				aria-label={label}
 				title={label}
-				disabled={service === undefined || (busy && cleanupError === undefined)}
+				disabled={service === undefined || busy || (cleanupError !== undefined && phase !== "recording")}
 				hierarchy="tertiary"
 				onClick={activate}
 			>
 				{phase === "recording" ? <StopIcon /> : busy ? <GraphicEqIcon /> : <MicIcon />}
 			</IconButton>
+			{cleanupError !== undefined && (
+				<IconButton
+					aria-label={t("retryCleanup")}
+					title={t("retryCleanup")}
+					hierarchy="tertiary"
+					onClick={retryCleanup}
+					disabled={service === undefined}
+				>
+					<GraphicEqIcon />
+				</IconButton>
+			)}
 			{phase !== "idle" && (
 				<IconButton aria-label={t("cancel")} title={t("cancel")} hierarchy="tertiary" onClick={cancel}>
 					<CloseIcon />
@@ -70,11 +84,16 @@ export function Dictate({ insert, focus, where }: ComposerButtonProps) {
 			)}
 			{status !== undefined && status !== "" && (
 				<span
-					role={phase === "error" || cleanupError !== undefined ? "alert" : "status"}
+					role={phase === "error" ? "alert" : "status"}
 					aria-live="polite"
 					style={{ fontSize: "0.75rem", opacity: 0.8 }}
 				>
 					{status}
+				</span>
+			)}
+			{cleanupError !== undefined && (
+				<span role="alert" aria-live="polite" style={{ fontSize: "0.75rem", opacity: 0.8 }}>
+					{cleanupError.message}
 				</span>
 			)}
 		</>
