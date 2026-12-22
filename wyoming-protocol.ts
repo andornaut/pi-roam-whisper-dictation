@@ -9,6 +9,7 @@ export type WyomingEvent = {
 };
 
 const PROTOCOL_VERSION = "1.12.0";
+const MAX_HEADER_BYTES = 64 * 1024;
 const MAX_DATA_BYTES = 1_048_576;
 const MAX_PAYLOAD_BYTES = 33_554_432;
 
@@ -72,7 +73,11 @@ export class EventReader {
 	/** Parses one complete frame, returning false when more bytes are needed. */
 	private parseOne(): boolean {
 		const newline = this.buffer.indexOf(0x0a);
-		if (newline < 0) return false;
+		if (newline < 0) {
+			if (this.buffer.length > MAX_HEADER_BYTES) throw new Error("Wyoming header exceeds 64 KiB");
+			return false;
+		}
+		if (newline > MAX_HEADER_BYTES) throw new Error("Wyoming header exceeds 64 KiB");
 		const header = JSON.parse(this.buffer.subarray(0, newline).toString("utf8")) as Record<string, unknown>;
 		if (typeof header.type !== "string") throw new Error("Wyoming event has no type");
 		const dataLength = lengthOf(header.data_length, MAX_DATA_BYTES, "data_length");

@@ -1,16 +1,41 @@
-// The composer's start/stop dictation button. Recording and PCM conversion happen in the browser; the seeded server method
-// forwards the chunks to Wyoming. A successful transcript is inserted at the caret and never sent automatically.
-
+// Recording state and effects for composer dictation. Each operation owns its recorder, stream, chunks, timer and
+// upload cancellation. Callbacks may touch shared UI only while their operation is current, and cleanup is idempotent.
 import { type Context, idOf } from "@earendil-works/pi-roam/v1";
 import { useAction, useThing, useThings } from "@earendil-works/pi-roam/v1/web";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { MAX_SECONDS, PCM_CHUNK_BYTES, recordingMimeType, recordingToPcm, SAMPLE_RATE, toBase64 } from "./audio.ts";
 import { WhisperKind } from "./contract.ts";
 
 const NO_READ = [] as const;
 type Phase = "idle" | "recording" | "converting" | "uploading" | "transcribing" | "error";
 type DictationOptions = Pick<ComposerButtonProps, "insert" | "focus" | "where">;
+
+type CancelResult =
+	| { readonly kind: "done"; readonly value: unknown }
+	| { readonly kind: "failed"; readonly error: string };
+
+type OwnedUpload = {
+	readonly id: string;
+	readonly cancel: () => Promise<CancelResult>;
+};
+
+type Operation = {
+	readonly id: number;
+	phase: Phase;
+	recorder: MediaRecorder | undefined;
+	stream: MediaStream | undefined;
+	chunks: Blob[];
+	timer: number | undefined;
+	upload: OwnedUpload | undefined;
+	captureStopped: boolean;
+	cleaned: boolean;
+};
+
+type CleanupError = {
+	readonly operation: Operation;
+	readonly message: string;
+};
 
 function stopRecorder(recorder: MediaRecorder): Promise<void> {
 	if (recorder.state === "inactive") return Promise.resolve();
@@ -30,73 +55,95 @@ export function useDictation({ insert, focus, where }: DictationOptions) {
 		listed.kind === "ready" ? listed.rows.findLast((candidate) => candidate.letIn && !candidate.hidden) : undefined;
 	const hold = useThing(WhisperKind, where.workspace, row && idOf(WhisperKind, row), NO_READ);
 	const service = hold.kind === "ready" ? hold.held.can.use : undefined;
+	const availability =
+		listed.kind === "loading"
+			? "loading"
+			: listed.kind !== "ready" || row === undefined
+				? "unavailable"
+				: hold.kind === "loading"
+					? "loading"
+					: service === undefined
+						? "unavailable"
+						: "ready";
 	const action = useAction(service);
 	const [phase, setPhase] = useState<Phase>("idle");
 	const [seconds, setSeconds] = useState(0);
 	const [progress, setProgress] = useState(0);
 	const [error, setError] = useState<string>();
+	const [cleanupErrors, setCleanupErrors] = useState<CleanupError[]>([]);
+	const cleanupError = cleanupErrors[0];
 	const phaseRef = useRef<Phase>("idle");
-	const operationRef = useRef(0);
-	const recorderRef = useRef<MediaRecorder | undefined>(undefined);
-	const streamRef = useRef<MediaStream | undefined>(undefined);
-	const chunksRef = useRef<Blob[]>([]);
-	const timerRef = useRef<number | undefined>(undefined);
-	const uploadRef = useRef<string | undefined>(undefined);
-	const serviceRef = useRef(service);
-	const actionRef = useRef(action);
+	const operationRef = useRef<Operation | undefined>(undefined);
+	const nextOperationId = useRef(0);
 
-	useEffect(() => {
-		serviceRef.current = service;
-		actionRef.current = action;
-	}, [service, action]);
-
-	useEffect(
-		() => () => {
-			operationRef.current += 1;
-			if (timerRef.current !== undefined) window.clearInterval(timerRef.current);
-			if (recorderRef.current?.state === "recording") recorderRef.current.stop();
-			streamRef.current?.getTracks().forEach((track) => {
-				track.stop();
-			});
-			const upload = uploadRef.current;
-			const currentService = serviceRef.current;
-			if (upload !== undefined && currentService !== undefined) {
-				void actionRef.current.overlap((ctx) => currentService.cancel({ upload }, ctx));
-			}
-		},
-		[],
-	);
-
-	const updatePhase = (next: Phase) => {
+	const isCurrent = (operation: Operation) => operationRef.current === operation && !operation.cleaned;
+	const setOperationPhase = (operation: Operation, next: Phase) => {
+		if (!isCurrent(operation)) return;
+		operation.phase = next;
 		phaseRef.current = next;
 		setPhase(next);
 	};
-	const stopCapture = () => {
-		if (timerRef.current !== undefined) {
-			window.clearInterval(timerRef.current);
-			timerRef.current = undefined;
+	const stopCapture = (operation: Operation) => {
+		if (operation.captureStopped) return;
+		operation.captureStopped = true;
+		if (operation.timer !== undefined) {
+			window.clearInterval(operation.timer);
+			operation.timer = undefined;
 		}
-		streamRef.current?.getTracks().forEach((track) => {
+		if (operation.recorder?.state === "recording") operation.recorder.stop();
+		operation.stream?.getTracks().forEach((track) => {
 			track.stop();
 		});
-		streamRef.current = undefined;
+		operation.stream = undefined;
 	};
-	const cancelUpload = () => {
-		const upload = uploadRef.current;
-		uploadRef.current = undefined;
-		if (upload !== undefined && service !== undefined) {
-			void action.overlap((ctx) => service.cancel({ upload }, ctx));
+	const cleanupOperation = (operation: Operation) => {
+		if (operation.cleaned) return;
+		operation.cleaned = true;
+		stopCapture(operation);
+		if (operationRef.current === operation) operationRef.current = undefined;
+	};
+	const clearCleanupError = (operation: Operation) => {
+		setCleanupErrors((current) => current.filter((entry) => entry.operation !== operation));
+	};
+	const reportCleanupError = (operation: Operation, message: string) => {
+		setCleanupErrors((current) => {
+			const existing = current.some((entry) => entry.operation === operation);
+			if (existing) return current.map((entry) => (entry.operation === operation ? { operation, message } : entry));
+			return [...current, { operation, message }];
+		});
+	};
+	const cancelUpload = async (operation: Operation) => {
+		const owned = operation.upload;
+		if (owned === undefined) return;
+		try {
+			const result = await owned.cancel();
+			if (result.kind === "failed" && !result.error.includes("unknown or expired upload")) {
+				reportCleanupError(operation, `Could not cancel upload ${owned.id}: ${result.error}`);
+				return;
+			}
+			if (operation.upload === owned) operation.upload = undefined;
+			clearCleanupError(operation);
+		} catch (cause) {
+			reportCleanupError(operation, `Could not cancel upload ${owned.id}: ${errorText(cause)}`);
 		}
 	};
-	const fail = (operation: number, cause: unknown) => {
-		if (operation !== operationRef.current) return;
-		operationRef.current += 1;
-		if (recorderRef.current?.state === "recording") recorderRef.current.stop();
-		recorderRef.current = undefined;
-		stopCapture();
-		cancelUpload();
-		updatePhase("error");
-		setError(errorText(cause));
+	const completeOperation = (operation: Operation, next: Phase, message?: string) => {
+		const current = operationRef.current === operation;
+		cleanupOperation(operation);
+		if (current) {
+			phaseRef.current = next;
+			setPhase(next);
+			setError(message);
+		}
+		void cancelUpload(operation);
+	};
+	const fail = (operation: Operation, cause: unknown) => {
+		if (!isCurrent(operation)) {
+			cleanupOperation(operation);
+			void cancelUpload(operation);
+			return;
+		}
+		completeOperation(operation, "error", errorText(cause));
 		focus();
 	};
 	const call = async <T>(run: (ctx: Context) => T | Promise<T>): Promise<T> => {
@@ -105,46 +152,60 @@ export function useDictation({ insert, focus, where }: DictationOptions) {
 		return result.value;
 	};
 
-	const stopAndTranscribe = async () => {
-		if (phaseRef.current !== "recording") return;
-		const operation = operationRef.current;
-		const recorder = recorderRef.current;
+	const stopAndTranscribe = async (operation: Operation) => {
+		if (!isCurrent(operation) || operation.phase !== "recording") return;
+		const recorder = operation.recorder;
 		const currentService = service;
 		if (recorder === undefined || currentService === undefined) return;
-		updatePhase("converting");
+		setOperationPhase(operation, "converting");
 		try {
 			await stopRecorder(recorder);
-			stopCapture();
-			if (operation !== operationRef.current) return;
-			const blob = new Blob(chunksRef.current, { type: recorder.mimeType });
+			if (!isCurrent(operation)) return;
+			stopCapture(operation);
+			const blob = new Blob(operation.chunks, { type: recorder.mimeType });
 			const pcm = await recordingToPcm(blob);
-			if (operation !== operationRef.current) return;
+			if (!isCurrent(operation)) return;
 
 			const begun = await call((ctx) =>
 				currentService.begin({ rate: SAMPLE_RATE, width: 2, channels: 1, bytes: pcm.byteLength }, ctx),
 			);
-			uploadRef.current = begun.upload;
-			if (operation !== operationRef.current) {
-				cancelUpload();
+			const owned: OwnedUpload = {
+				id: begun.upload,
+				cancel: () => action.overlap((ctx) => currentService.cancel({ upload: begun.upload }, ctx)),
+			};
+			operation.upload = owned;
+			if (!isCurrent(operation)) {
+				void cancelUpload(operation);
 				return;
 			}
-			updatePhase("uploading");
+			setOperationPhase(operation, "uploading");
 			for (let offset = 0; offset < pcm.byteLength; offset += PCM_CHUNK_BYTES) {
-				if (operation !== operationRef.current) return;
+				if (!isCurrent(operation) || operation.upload !== owned) {
+					void cancelUpload(operation);
+					return;
+				}
 				const chunk = pcm.subarray(offset, Math.min(offset + PCM_CHUNK_BYTES, pcm.byteLength));
 				await call((ctx) => currentService.append({ upload: begun.upload, offset, audio: toBase64(chunk) }, ctx));
+				if (!isCurrent(operation) || operation.upload !== owned) {
+					void cancelUpload(operation);
+					return;
+				}
 				setProgress(Math.round((Math.min(offset + PCM_CHUNK_BYTES, pcm.byteLength) * 100) / pcm.byteLength));
 			}
-			if (operation !== operationRef.current) return;
-			updatePhase("transcribing");
+			if (!isCurrent(operation) || operation.upload !== owned) {
+				void cancelUpload(operation);
+				return;
+			}
+			setOperationPhase(operation, "transcribing");
 			const transcript = await call((ctx) => currentService.finish({ upload: begun.upload }, ctx));
-			uploadRef.current = undefined;
-			if (operation !== operationRef.current) return;
+			const current = isCurrent(operation) && operation.upload === owned;
+			if (operation.upload === owned) operation.upload = undefined;
+			clearCleanupError(operation);
+			if (!current) return;
 			const text = transcript.text.trim();
 			if (text === "") throw new Error("Whisper returned an empty transcript");
 			insert(`${text} `);
-			updatePhase("idle");
-			setError(undefined);
+			completeOperation(operation, "idle");
 			focus();
 		} catch (cause) {
 			fail(operation, cause);
@@ -152,19 +213,43 @@ export function useDictation({ insert, focus, where }: DictationOptions) {
 	};
 
 	const startRecording = async () => {
+		if (cleanupError !== undefined) {
+			void cancelUpload(cleanupError.operation);
+			return;
+		}
 		if (phaseRef.current !== "idle" && phaseRef.current !== "error") return;
 		if (service === undefined) {
 			setError("Whisper dictation is unavailable in this space");
-			updatePhase("error");
+			phaseRef.current = "error";
+			setPhase("error");
+			return;
+		}
+		if (!window.isSecureContext) {
+			setError("Microphone recording requires HTTPS or localhost");
+			phaseRef.current = "error";
+			setPhase("error");
 			return;
 		}
 		if (navigator.mediaDevices?.getUserMedia === undefined || typeof MediaRecorder === "undefined") {
 			setError("This browser does not support microphone recording");
-			updatePhase("error");
+			phaseRef.current = "error";
+			setPhase("error");
 			return;
 		}
-		const operation = ++operationRef.current;
-		updatePhase("converting");
+		const operation: Operation = {
+			id: ++nextOperationId.current,
+			phase: "converting",
+			recorder: undefined,
+			stream: undefined,
+			chunks: [],
+			timer: undefined,
+			upload: undefined,
+			captureStopped: false,
+			cleaned: false,
+		};
+		operationRef.current = operation;
+		phaseRef.current = "converting";
+		setPhase("converting");
 		setError(undefined);
 		setSeconds(0);
 		setProgress(0);
@@ -172,50 +257,77 @@ export function useDictation({ insert, focus, where }: DictationOptions) {
 			const stream = await navigator.mediaDevices.getUserMedia({
 				audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
 			});
-			if (operation !== operationRef.current) {
+			if (!isCurrent(operation)) {
 				stream.getTracks().forEach((track) => {
 					track.stop();
 				});
 				return;
 			}
-			streamRef.current = stream;
-			chunksRef.current = [];
+			operation.stream = stream;
+			operation.chunks = [];
 			const mimeType = recordingMimeType();
 			const recorder = new MediaRecorder(stream, mimeType === undefined ? undefined : { mimeType });
-			recorderRef.current = recorder;
+			operation.recorder = recorder;
 			recorder.addEventListener("dataavailable", (event) => {
-				if (event.data.size > 0) chunksRef.current.push(event.data);
+				if (!isCurrent(operation) || operation.recorder !== recorder) return;
+				if (event.data.size > 0) operation.chunks.push(event.data);
 			});
 			recorder.addEventListener("error", () => fail(operation, new Error("The browser's recorder failed")));
 			recorder.start(250);
-			updatePhase("recording");
+			setOperationPhase(operation, "recording");
 			const started = Date.now();
-			timerRef.current = window.setInterval(() => {
+			operation.timer = window.setInterval(() => {
+				if (!isCurrent(operation)) return;
 				const elapsed = (Date.now() - started) / 1000;
 				setSeconds(Math.floor(elapsed));
-				if (elapsed >= MAX_SECONDS) void stopAndTranscribe();
+				if (elapsed >= MAX_SECONDS) void stopAndTranscribe(operation);
 			}, 250);
 		} catch (cause) {
 			fail(operation, cause);
 		}
 	};
 
-	const cancel = () => {
-		operationRef.current += 1;
-		if (recorderRef.current?.state === "recording") recorderRef.current.stop();
-		stopCapture();
-		cancelUpload();
-		recorderRef.current = undefined;
-		updatePhase("idle");
-		setError(undefined);
+	const cancelCurrent = () => {
+		const operation = operationRef.current;
+		if (operation === undefined) {
+			phaseRef.current = "idle";
+			setPhase("idle");
+			setError(undefined);
+		} else {
+			completeOperation(operation, "idle");
+		}
 		focus();
 	};
-
-	const busy = phase === "converting" || phase === "uploading" || phase === "transcribing";
 	const activate = () => {
-		if (phaseRef.current === "recording") void stopAndTranscribe();
-		else if (!busy) void startRecording();
+		if (cleanupError !== undefined) {
+			void cancelUpload(cleanupError.operation);
+			return;
+		}
+		const operation = operationRef.current;
+		if (operation?.phase === "recording") void stopAndTranscribe(operation);
+		else if (phase !== "converting" && phase !== "uploading" && phase !== "transcribing") void startRecording();
 	};
 
-	return { service, phase, seconds, progress, error, busy, cancel, activate };
+	const cleanup = useEffectEvent(() => {
+		const operation = operationRef.current;
+		if (operation !== undefined) {
+			cleanupOperation(operation);
+			void cancelUpload(operation);
+		}
+	});
+	useEffect(() => cleanup, []);
+
+	const busy = phase === "converting" || phase === "uploading" || phase === "transcribing";
+	return {
+		service,
+		availability,
+		phase,
+		seconds,
+		progress,
+		error,
+		busy,
+		cleanupError,
+		cancel: cancelCurrent,
+		activate,
+	};
 }

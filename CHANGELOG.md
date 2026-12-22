@@ -1,3 +1,5 @@
+# Changelog
+
 ## [0.1.0]
 
 ### Added
@@ -9,3 +11,4 @@
 - Owner-controlled endpoint, model and language environment settings.
 - Protocol, upload-validation and browser-flow tests.
 - Separate protocol, upload-lifecycle and composer-state module boundaries.
+- Raise the minimum Pi Roam version to 1.11.0.

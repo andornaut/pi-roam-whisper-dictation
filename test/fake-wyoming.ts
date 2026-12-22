@@ -32,7 +32,9 @@ function length(header: Record<string, unknown>, key: string): number {
 	return value === undefined ? 0 : (value as number);
 }
 
-export async function startFakeWyoming(options: { transcript?: string | false } = {}): Promise<FakeWyoming> {
+export async function startFakeWyoming(
+	options: { transcript?: string | false; host?: string } = {},
+): Promise<FakeWyoming> {
 	const events: RecordedEvent[] = [];
 	const sockets = new Set<Socket>();
 	const server: Server = createServer((socket) => {
@@ -73,12 +75,13 @@ export async function startFakeWyoming(options: { transcript?: string | false } 
 	});
 	await new Promise<void>((resolve, reject) => {
 		server.once("error", reject);
-		server.listen(0, "127.0.0.1", () => resolve());
+		server.listen(0, options.host ?? "127.0.0.1", () => resolve());
 	});
 	const address = server.address();
 	if (address === null || typeof address === "string") throw new Error("fake Wyoming has no TCP address");
+	const host = address.address.includes(":") ? `[${address.address}]` : address.address;
 	return {
-		uri: `tcp://127.0.0.1:${address.port}`,
+		uri: `tcp://${host}:${address.port}`,
 		port: address.port,
 		events,
 		pcm: () =>

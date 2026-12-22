@@ -16,3 +16,11 @@ it("base64-encodes bytes without changing them", () => {
 	assert.equal(toBase64(bytes), "AAEC/f7/");
 	assert.deepEqual(Buffer.from(toBase64(bytes), "base64"), Buffer.from(bytes));
 });
+
+it("base64-preserves input across multiple chunks", () => {
+	const bytes = new Uint8Array(8_193);
+	for (let index = 0; index < bytes.length; index += 1) bytes[index] = index % 251;
+	const encoded = toBase64(bytes);
+	assert.equal(encoded.length, Math.ceil(bytes.length / 3) * 4);
+	assert.deepEqual(Buffer.from(encoded, "base64"), Buffer.from(bytes));
+});

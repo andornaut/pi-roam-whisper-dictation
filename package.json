@@ -39,7 +39,7 @@
 		"@earendil-works/elanor-icons-react": "0.1.0"
 	},
 	"peerDependencies": {
-		"@earendil-works/pi-roam": "^1.10.0"
+		"@earendil-works/pi-roam": "^1.11.0"
 	},
 	"devDependencies": {
 		"@earendil-works/pi-roam": "1.11.0",

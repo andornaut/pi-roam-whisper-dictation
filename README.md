@@ -18,7 +18,7 @@ Start/stop dictation for Pi Roam using a [Wyoming Faster Whisper](https://github
 
 ## Requirements
 
-- Pi Roam `^1.10.0`
+- Pi Roam `^1.11.0`
 - A [Wyoming Faster Whisper](https://github.com/rhasspy/wyoming-faster-whisper) server. The default endpoint is `tcp://127.0.0.1:10300`
 - A browser with `navigator.mediaDevices.getUserMedia` and `MediaRecorder`
 - `AudioContext` and `OfflineAudioContext`, including WebKit fallbacks
@@ -28,7 +28,7 @@ Recording and decoding support varies by browser and codec. The plugin reports a
 
 ## Installation
 
-Install the plugin from this repository:
+With Pi Roam running, install the plugin from this repository. The command asks for confirmation; noninteractive use requires `--yes`:
 
 ```bash
 pi-roam plugin install git:github.com/andornaut/pi-roam-whisper-dictation
@@ -49,7 +49,7 @@ The plugin inserts only the final transcript. It does not show live partial text
 
 ## Configuration
 
-The Pi Roam server reads these environment variables when the plugin loads. Change them in the server's environment and restart Pi Roam. Page users cannot change the endpoint.
+The Pi Roam server reads these environment variables when the plugin loads. Change them in the server's environment and restart Pi Roam. Page users cannot change the endpoint. The default loopback address refers to the Pi Roam server machine, not the browser machine.
 
 Variable | Default | Purpose
 --- | --- | ---
@@ -85,15 +85,16 @@ The microphone is stopped on success, failure, cancellation and component unmoun
 
 ## Developing
 
+Checks require Make, Bash, Git, GNU coreutils/findutils and Docker. CI uses Docker `29.10.2`. The [container check contract](./docs/container-checks.md) defines command direction, isolation, image choice and ownership.
+
 ```bash
-npm ci --ignore-scripts
-npm run format
-npm run check
-npm test
-npm run test:page
+make check  # Static checks, all tests, markdownlint, ShellCheck and package dry run
+make lint   # Static checks, markdownlint and ShellCheck
+make test   # Unit, protocol and browser tests
+make build  # Package dry run
 ```
 
-The tests cover PCM conversion and base64, Wyoming framing and cancellation, ordered upload validation, and the composer flow with mocked microphone and audio contexts.
+The full gate runs in isolated containers with a read-only public source view and writable container copy. Artifacts remain in scratch. The tests cover PCM conversion and base64, Wyoming framing and cancellation, ordered upload validation, and the composer flow with mocked microphone and audio contexts.
 
 Source | Purpose
 --- | ---
@@ -105,6 +106,12 @@ Source | Purpose
 `use-dictation.ts` | Recording state, uploads and effect cleanup
 `web.tsx` | Presentational composer controls
 `contract.ts` | Chunked upload API and its Use permission
+`tests/container/stock` | Canonical container isolation and cleanup
+`tests/container/check-stock` | Make-target entry point
+`tests/container/checks` | Project-owned check commands
+`tests/container/markdown` | Frozen markdownlint invocation
+
+The microphone, stop and equalizer icons are imported directly from `@earendil-works/elanor-icons-react` because Pi Roam does not provide those modules as host packages. This dependency is intentional, and only the three used icon modules are bundled.
 
 After changing `package.json` or its lockfile, run `npm install --ignore-scripts` and restart Pi Roam. A foreground server must be restarted by its operator. Until then, the Plugins page can keep showing `needs install` even when the current code has loaded and passed its checks.
 

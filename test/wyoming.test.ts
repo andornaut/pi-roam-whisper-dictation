@@ -43,6 +43,38 @@ it("parses fragmented Wyoming frames in order", async () => {
 	}
 });
 
+it("parses data and payload one byte at a time", async () => {
+	const socket = new Socket();
+	const reader = new EventReader(socket);
+	const bytes = encodeEvent("audio-chunk", { rate: 16_000, width: 2, channels: 1 }, Buffer.from([1, 2, 3, 4]));
+	try {
+		for (let index = 0; index < bytes.length; index += 1) socket.emit("data", bytes.subarray(index, index + 1));
+		assert.deepEqual(await reader.read(AbortSignal.timeout(1_000)), {
+			type: "audio-chunk",
+			data: { rate: 16_000, width: 2, channels: 1 },
+			payload: Buffer.from([1, 2, 3, 4]),
+		});
+	} finally {
+		socket.destroy();
+	}
+});
+
+it("rejects an unterminated header over 64 KiB", async () => {
+	const socket = new Socket();
+	const reader = new EventReader(socket);
+	socket.emit("data", Buffer.alloc(64 * 1024 + 1, 120));
+	await assert.rejects(reader.read(AbortSignal.timeout(1_000)), /header exceeds 64 KiB/);
+	assert.equal(socket.destroyed, true);
+});
+
+it("rejects a terminated header over 64 KiB", async () => {
+	const socket = new Socket();
+	const reader = new EventReader(socket);
+	socket.emit("data", Buffer.concat([Buffer.alloc(64 * 1024 + 1, 120), Buffer.from("\n")]));
+	await assert.rejects(reader.read(AbortSignal.timeout(1_000)), /header exceeds 64 KiB/);
+	assert.equal(socket.destroyed, true);
+});
+
 it("uses the local endpoint by default and validates custom endpoint settings", () => {
 	assert.deepEqual(endpointFromEnv({}), {
 		host: "127.0.0.1",
@@ -57,6 +89,16 @@ it("uses the local endpoint by default and validates custom endpoint settings", 
 		language: undefined,
 	});
 	assert.throws(() => endpointFromEnv({ PI_ROAM_WHISPER_URI: "http://127.0.0.1:10300" }), /tcp:/);
+	assert.throws(() => endpointFromEnv({ PI_ROAM_WHISPER_URI: "not a url" }), /PI_ROAM_WHISPER_URI/);
+	assert.throws(() => endpointFromEnv({ PI_ROAM_WHISPER_MODEL: "" }), /PI_ROAM_WHISPER_MODEL must not be empty/);
+	assert.throws(
+		() => endpointFromEnv({ PI_ROAM_WHISPER_MODEL: "x".repeat(201) }),
+		/PI_ROAM_WHISPER_MODEL must be at most 200 characters/,
+	);
+	assert.throws(
+		() => endpointFromEnv({ PI_ROAM_WHISPER_LANGUAGE: "x".repeat(36) }),
+		/PI_ROAM_WHISPER_LANGUAGE must be at most 35 characters/,
+	);
 });
 
 it("sends PCM in Wyoming frames and reads a fragmented final transcript", async () => {
@@ -77,6 +119,28 @@ it("sends PCM in Wyoming frames and reads a fragmented final transcript", async 
 		assert.equal(server.events[0]?.data.language, "en");
 		assert.deepEqual(server.events[1]?.data, { rate: 16_000, width: 2, channels: 1, timestamp: 0 });
 		assert.deepEqual(server.pcm(), pcm);
+	} finally {
+		await server.close();
+	}
+});
+
+it("normalizes IPv6 literals for parsing and connection", async (t) => {
+	assert.equal(endpointFromEnv({ PI_ROAM_WHISPER_URI: "tcp://[::1]:10300" }).host, "::1");
+	const server = await startFakeWyoming({ host: "::1" }).catch((error: NodeJS.ErrnoException) => {
+		if (["EAFNOSUPPORT", "EADDRNOTAVAIL", "ENOTFOUND"].includes(error.code ?? "")) return undefined;
+		throw error;
+	});
+	if (server === undefined) {
+		t.skip("IPv6 loopback is unavailable");
+		return;
+	}
+	try {
+		const result = await transcribePcm(
+			Buffer.from([1, 0, 2, 0]),
+			{ rate: 16_000, width: 2, channels: 1 },
+			endpointFromEnv({ PI_ROAM_WHISPER_URI: server.uri }),
+		);
+		assert.equal(result.text, "Never mind.");
 	} finally {
 		await server.close();
 	}

@@ -17,6 +17,15 @@ let trackStops = 0;
 let permissionCalls = 0;
 let deferMicrophone = false;
 let releaseMicrophone: (() => void) | undefined;
+let decodedInputs: number[][] = [];
+let uploadCounter = 0;
+let deferBegin = false;
+let releaseBegin: (() => void) | undefined;
+let deferFinish = false;
+let releaseFinishes: (() => void)[] = [];
+let deferAppend = false;
+let releaseAppends: (() => void)[] = [];
+let failCancel = false;
 
 function microphoneStream(): MediaStream {
 	return {
@@ -31,8 +40,14 @@ function microphoneStream(): MediaStream {
 }
 
 class FakeMediaRecorder {
+	static readonly instances: FakeMediaRecorder[] = [];
+	static deferStop = false;
+	static readonly releaseStops: (() => void)[] = [];
 	static isTypeSupported() {
 		return true;
+	}
+	constructor() {
+		FakeMediaRecorder.instances.push(this);
 	}
 	state: "inactive" | "recording" | "paused" = "inactive";
 	readonly mimeType = "audio/webm;codecs=opus";
@@ -48,16 +63,21 @@ class FakeMediaRecorder {
 	}
 	stop() {
 		this.state = "inactive";
-		this.emit("dataavailable", { data: new Blob([new Uint8Array([1, 2, 3, 4])], { type: this.mimeType }) });
-		this.emit("stop", {});
+		const emit = () => {
+			this.emit("dataavailable", { data: new Blob([new Uint8Array([1, 2, 3, 4])], { type: this.mimeType }) });
+			this.emit("stop", {});
+		};
+		if (FakeMediaRecorder.deferStop) FakeMediaRecorder.releaseStops.push(emit);
+		else emit();
 	}
-	private emit(type: string, event: unknown) {
+	emit(type: string, event: unknown) {
 		for (const listener of this.listeners.get(type) ?? []) listener(event);
 	}
 }
 
 class FakeAudioContext {
-	async decodeAudioData(): Promise<AudioBuffer> {
+	async decodeAudioData(buffer: ArrayBuffer): Promise<AudioBuffer> {
+		decodedInputs.push(Array.from(new Uint8Array(buffer)));
 		return { duration: 0.000125, length: 2 } as AudioBuffer;
 	}
 	async close() {}
@@ -77,6 +97,7 @@ const oldRecorder = window.MediaRecorder;
 const oldAudioContext = window.AudioContext;
 const oldOfflineContext = window.OfflineAudioContext;
 const oldMediaDevices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+const oldSecureContext = Object.getOwnPropertyDescriptor(window, "isSecureContext");
 
 let page: PageStandIns;
 let inserted: string[];
@@ -88,6 +109,18 @@ beforeEach(async () => {
 	permissionCalls = 0;
 	deferMicrophone = false;
 	releaseMicrophone = undefined;
+	FakeMediaRecorder.instances.length = 0;
+	FakeMediaRecorder.deferStop = false;
+	FakeMediaRecorder.releaseStops.length = 0;
+	decodedInputs = [];
+	uploadCounter = 0;
+	deferBegin = false;
+	releaseBegin = undefined;
+	deferFinish = false;
+	releaseFinishes = [];
+	deferAppend = false;
+	releaseAppends = [];
+	failCancel = false;
 	inserted = [];
 	focused = 0;
 	page = await pageStandIns(
@@ -102,18 +135,36 @@ beforeEach(async () => {
 				standIn(WhisperKind, () => ({
 					begin: async (args: Record<string, unknown>) => {
 						calls.push({ method: "begin", args });
-						return { upload: "upload-1" };
+						const upload = `upload-${++uploadCounter}`;
+						if (deferBegin) {
+							return new Promise<{ upload: string }>((resolve) => {
+								releaseBegin = () => resolve({ upload });
+							});
+						}
+						return { upload };
 					},
 					append: async (args: Record<string, unknown>) => {
 						calls.push({ method: "append", args });
+						if (deferAppend) {
+							return new Promise<null>((resolve) => {
+								releaseAppends.push(() => resolve(null));
+							});
+						}
 						return null;
 					},
 					finish: async (args: Record<string, unknown>) => {
 						calls.push({ method: "finish", args });
-						return { text: "Never mind.", language: "en" };
+						const result = { text: "Never mind.", language: "en" };
+						if (deferFinish) {
+							return new Promise<typeof result>((resolve) => {
+								releaseFinishes.push(() => resolve(result));
+							});
+						}
+						return result;
 					},
 					cancel: async (args: Record<string, unknown>) => {
 						calls.push({ method: "cancel", args });
+						if (failCancel) throw new Error("cancel failed");
 						return null;
 					},
 				})),
@@ -124,6 +175,7 @@ beforeEach(async () => {
 		},
 		context,
 	);
+	Object.defineProperty(window, "isSecureContext", { configurable: true, value: true });
 	Object.assign(globalThis, { MediaRecorder: FakeMediaRecorder });
 	Object.assign(window, {
 		MediaRecorder: FakeMediaRecorder,
@@ -163,6 +215,8 @@ afterEach(() => {
 	});
 	if (oldMediaDevices) Object.defineProperty(navigator, "mediaDevices", oldMediaDevices);
 	else delete (navigator as unknown as { mediaDevices?: unknown }).mediaDevices;
+	if (oldSecureContext) Object.defineProperty(window, "isSecureContext", oldSecureContext);
+	else delete (window as unknown as { isSecureContext?: boolean }).isSecureContext;
 });
 
 async function startDictation() {
@@ -171,7 +225,7 @@ async function startDictation() {
 	await page.user.click(start);
 }
 
-it("records, uploads PCM, and inserts the transcript without sending it", async () => {
+it("records, uploads PCM, and inserts the transcript", async () => {
 	await startDictation();
 	const stop = await page.screen.findByRole("button", { name: "Stop and transcribe" });
 	await page.user.click(stop);
@@ -211,4 +265,156 @@ it("ignores a duplicate start while microphone permission is pending", async () 
 	releaseMicrophone?.();
 	await page.screen.findByRole("button", { name: "Stop and transcribe" });
 	await page.user.click(await page.screen.findByRole("button", { name: "Cancel dictation" }));
+});
+
+it("ignores late audio from a previous recorder", async () => {
+	await startDictation();
+	const previous = FakeMediaRecorder.instances[0]!;
+	await page.user.click(await page.screen.findByRole("button", { name: "Cancel dictation" }));
+	await startDictation();
+	const current = FakeMediaRecorder.instances[1]!;
+	previous.emit("dataavailable", { data: new Blob([new Uint8Array([9, 9, 9])], { type: previous.mimeType }) });
+	await page.user.click(await page.screen.findByRole("button", { name: "Stop and transcribe" }));
+	await waitFor(() => assert.deepEqual(inserted, ["Never mind. "]));
+	assert.equal(current.state, "inactive");
+	assert.deepEqual(decodedInputs.at(-1), [1, 2, 3, 4]);
+});
+
+it("does not let a stale stop continuation stop the next recording", async () => {
+	await startDictation();
+	const previous = FakeMediaRecorder.instances[0]!;
+	FakeMediaRecorder.deferStop = true;
+	await page.user.click(await page.screen.findByRole("button", { name: "Stop and transcribe" }));
+	await page.user.click(await page.screen.findByRole("button", { name: "Cancel dictation" }));
+	await startDictation();
+	const current = FakeMediaRecorder.instances[1]!;
+	FakeMediaRecorder.releaseStops.shift()!();
+	assert.equal(previous.state, "inactive");
+	assert.equal(current.state, "recording");
+	assert.equal(trackStops, 1);
+	await page.user.click(await page.screen.findByRole("button", { name: "Cancel dictation" }));
+});
+
+it("cancels a stale begin without clearing the current upload", async () => {
+	deferBegin = true;
+	await startDictation();
+	await page.user.click(await page.screen.findByRole("button", { name: "Stop and transcribe" }));
+	await page.user.click(await page.screen.findByRole("button", { name: "Cancel dictation" }));
+	deferBegin = false;
+	deferFinish = true;
+	await startDictation();
+	await page.user.click(await page.screen.findByRole("button", { name: "Stop and transcribe" }));
+	releaseBegin?.();
+	await waitFor(() => assert.equal(calls.filter((call) => call.method === "cancel").length, 1));
+	await page.user.click(await page.screen.findByRole("button", { name: "Cancel dictation" }));
+	const cancellations = calls.filter((call) => call.method === "cancel");
+	assert.deepEqual(
+		cancellations.map((call) => call.args.upload),
+		["upload-1", "upload-2"],
+	);
+	releaseFinishes.shift()!();
+	assert.deepEqual(inserted, []);
+});
+
+it("does not let a stale finish clear the current upload", async () => {
+	deferFinish = true;
+	await startDictation();
+	await page.user.click(await page.screen.findByRole("button", { name: "Stop and transcribe" }));
+	await page.user.click(await page.screen.findByRole("button", { name: "Cancel dictation" }));
+	await startDictation();
+	await page.user.click(await page.screen.findByRole("button", { name: "Stop and transcribe" }));
+	releaseFinishes.shift()!();
+	await page.user.click(await page.screen.findByRole("button", { name: "Cancel dictation" }));
+	const cancellations = calls.filter((call) => call.method === "cancel");
+	assert.equal(cancellations.at(-1)?.args.upload, "upload-2");
+	releaseFinishes.shift()!();
+	assert.deepEqual(inserted, []);
+});
+
+it("surfaces and retries a failed upload cancellation", async () => {
+	deferFinish = true;
+	await startDictation();
+	await page.user.click(await page.screen.findByRole("button", { name: "Stop and transcribe" }));
+	failCancel = true;
+	await page.user.click(await page.screen.findByRole("button", { name: "Cancel dictation" }));
+	await page.screen.findByText(/Could not cancel upload upload-1/);
+	const retry = await page.screen.findByRole("button", { name: "Retry upload cleanup" });
+	failCancel = false;
+	await page.user.click(retry);
+	await waitFor(() => assert.equal(page.screen.queryByText(/Could not cancel upload/), null));
+	assert.equal(calls.filter((call) => call.method === "cancel").length, 2);
+	releaseFinishes.shift()!();
+	assert.deepEqual(inserted, []);
+});
+
+it("retries queued cleanup failures without losing earlier uploads", async () => {
+	deferBegin = true;
+	await startDictation();
+	await page.user.click(await page.screen.findByRole("button", { name: "Stop and transcribe" }));
+	await page.user.click(await page.screen.findByRole("button", { name: "Cancel dictation" }));
+	deferBegin = false;
+	deferFinish = true;
+	await startDictation();
+	await page.user.click(await page.screen.findByRole("button", { name: "Stop and transcribe" }));
+	failCancel = true;
+	releaseBegin?.();
+	await page.screen.findByText(/Could not cancel upload upload-1/);
+	await page.user.click(await page.screen.findByRole("button", { name: "Cancel dictation" }));
+	const cancellations = calls.filter((call) => call.method === "cancel");
+	assert.equal(cancellations.at(-1)?.args.upload, "upload-2");
+	failCancel = false;
+	await page.user.click(await page.screen.findByRole("button", { name: "Retry upload cleanup" }));
+	await page.screen.findByText(/Could not cancel upload upload-2/);
+	await page.user.click(await page.screen.findByRole("button", { name: "Retry upload cleanup" }));
+	await waitFor(() => assert.equal(page.screen.queryByText(/Could not cancel upload/), null));
+	assert.deepEqual(
+		calls.filter((call) => call.method === "cancel").map((call) => call.args.upload),
+		["upload-1", "upload-2", "upload-1", "upload-2"],
+	);
+	releaseFinishes.shift()!();
+	assert.deepEqual(inserted, []);
+});
+
+it("shows an unavailable service instead of a silent disabled button", async () => {
+	page.behavior.setThings(pi, []);
+	await page.screen.findByText("Whisper dictation is unavailable in this space");
+	const button = await page.screen.findByRole("button", { name: "Dictate with Whisper" });
+	assert.equal((button as HTMLButtonElement).disabled, true);
+});
+
+it("explains when microphone recording requires a secure context", async () => {
+	Object.defineProperty(window, "isSecureContext", { configurable: true, value: false });
+	await startDictation();
+	await page.screen.findByText("Microphone recording requires HTTPS or localhost");
+	assert.equal(permissionCalls, 0);
+});
+
+it("ignores a stale append completion", async () => {
+	deferAppend = true;
+	await startDictation();
+	await page.user.click(await page.screen.findByRole("button", { name: "Stop and transcribe" }));
+	await waitFor(() => assert.equal(calls.filter((call) => call.method === "append").length, 1));
+	await page.user.click(await page.screen.findByRole("button", { name: "Cancel dictation" }));
+	await startDictation();
+	await page.user.click(await page.screen.findByRole("button", { name: "Stop and transcribe" }));
+	await page.screen.findByText("Uploading · 0%");
+	releaseAppends.shift()!();
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	assert.equal(page.screen.queryByText("Uploading · 100%"), null);
+	await page.user.click(await page.screen.findByRole("button", { name: "Cancel dictation" }));
+	releaseAppends.shift()!();
+	assert.deepEqual(inserted, []);
+});
+
+it("stops capture only once when stop and cleanup overlap", async () => {
+	FakeMediaRecorder.deferStop = true;
+	deferBegin = true;
+	await startDictation();
+	await page.user.click(await page.screen.findByRole("button", { name: "Stop and transcribe" }));
+	FakeMediaRecorder.releaseStops.shift()!();
+	await waitFor(() => assert.equal(calls.filter((call) => call.method === "begin").length, 1));
+	await page.user.click(await page.screen.findByRole("button", { name: "Cancel dictation" }));
+	assert.equal(trackStops, 1);
+	releaseBegin?.();
+	assert.deepEqual(inserted, []);
 });
