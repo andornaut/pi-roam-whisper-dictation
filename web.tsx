@@ -7,7 +7,6 @@ import { IconButton } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
   CloseIcon,
-  PiSettings,
   thingPage,
   useMessages,
 } from "@earendil-works/pi-roam/v1/web";
@@ -34,14 +33,6 @@ export default defineFacet((_host, self) => {
     configuration: true,
     settings: { component: WhisperSettingsRow },
   });
-  self.contribute(PiSettings, [
-    {
-      slot: "this-pi",
-      part: whisperDictationPlugin.id("settings"),
-      order: 20,
-      component: WhisperSettingsRow,
-    },
-  ]);
   self.contribute(Translations, messages.translations);
 });
 

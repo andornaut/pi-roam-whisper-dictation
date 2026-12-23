@@ -16,7 +16,7 @@ import {
   type StandInValue,
   standInValue,
 } from "@earendil-works/pi-roam/v1/testing/page";
-import { useMe, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { PiSettings, useMe, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { ThingPages } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import type { ReactNode } from "react";
@@ -130,6 +130,24 @@ function RegistryProbe() {
     <output data-things-page="">{registered ? "registered" : "missing"}</output>
   );
 }
+
+it("registers Settings only through thingPage, not This Pi", () => {
+  const contributions: [unknown, unknown][] = [];
+  const self = {
+    contribute: (registry: unknown, value: unknown) => {
+      contributions.push([registry, value]);
+    },
+  } as unknown as Parameters<typeof dictationWeb.setup>[1];
+  dictationWeb.setup({} as Parameters<typeof dictationWeb.setup>[0], self);
+  assert.equal(
+    contributions.some(([registry]) => registry === PiSettings),
+    false,
+  );
+  assert.equal(
+    contributions.some(([registry]) => registry === ThingPages),
+    true,
+  );
+});
 
 it("keeps the settings row and editor away from a non-owner", async () => {
   await open(false);
