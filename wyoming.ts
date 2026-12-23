@@ -55,6 +55,7 @@ export async function transcribePcm(
         Math.min(offset + chunkBytes, pcm.length),
       );
       const timestamp = Math.floor((samples * 1_000) / format.rate);
+      // eslint-disable-next-line no-await-in-loop -- PCM chunks and timestamps are written in order
       await client.write(
         encodeEvent("audio-chunk", { ...format, timestamp }, payload),
         signal,
@@ -72,6 +73,7 @@ export async function transcribePcm(
     let streamedText = "";
     let final: Transcript | undefined;
     for (;;) {
+      // eslint-disable-next-line no-await-in-loop -- events are handled in order until the final transcript
       const event = await client.read(signal);
       if (event.type === "error") {
         throw new Error(

@@ -247,6 +247,7 @@ export function useDictation({ focus, insert, where }: DictationOptions) {
             currentService.cancel({ upload: begun.upload }, ctx),
           ),
       };
+      // eslint-disable-next-line require-atomic-updates -- operation owns this upload; isCurrent is checked next
       operation.upload = owned;
       if (!isCurrent(operation)) {
         void cancelUpload(operation);
@@ -262,6 +263,7 @@ export function useDictation({ focus, insert, where }: DictationOptions) {
           offset,
           Math.min(offset + PCM_CHUNK_BYTES, pcm.byteLength),
         );
+        // eslint-disable-next-line no-await-in-loop -- chunks are appended in order with backpressure
         await call((ctx) =>
           currentService.append(
             { upload: begun.upload, offset, audio: toBase64(chunk) },

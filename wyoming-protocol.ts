@@ -156,6 +156,7 @@ export class EventReader {
           "Wyoming server disconnected before returning a transcript",
         );
       }
+      // eslint-disable-next-line no-await-in-loop -- waits for the next frame or abort
       await new Promise<void>((resolve, reject) => {
         const abort = () => {
           this.wake = undefined;
