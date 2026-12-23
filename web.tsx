@@ -8,12 +8,14 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
   CloseIcon,
   PiSettings,
+  thingPage,
   useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import {
   type ComposerButtonProps,
   composerPart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
+import { WhisperKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { whisperDictationPlugin } from "./plugin.ts";
 import { WhisperSettingsRow } from "./settings-view.tsx";
@@ -24,6 +26,13 @@ export default defineFacet((_host, self) => {
     slot: "controls",
     part: whisperDictationPlugin.id("dictate"),
     component: Dictate,
+  });
+  thingPage(self, WhisperKind, {
+    title: messages.message("kindTitle"),
+    icon: MicIcon,
+    views: [],
+    configuration: true,
+    settings: { component: WhisperSettingsRow },
   });
   self.contribute(PiSettings, [
     {

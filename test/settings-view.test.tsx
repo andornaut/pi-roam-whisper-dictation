@@ -5,6 +5,7 @@ import {
   allow,
   BACKGROUND_CONTEXT as context,
   deny,
+  type KeptFrom,
   Me,
 } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
@@ -15,8 +16,12 @@ import {
   type StandInValue,
   standInValue,
 } from "@earendil-works/pi-roam/v1/testing/page";
-import { useMe } from "@earendil-works/pi-roam/v1/web";
+import { useMe, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { ThingPages } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
+import type { ReactNode } from "react";
+import { WhisperKind } from "../contract.ts";
+import { whisperDictationPlugin } from "../plugin.ts";
 import {
   endpointFromSettings,
   type SettingsValue,
@@ -41,7 +46,7 @@ afterEach(async () => {
   page = undefined;
 });
 
-async function open(owner: boolean) {
+async function open(owner: boolean, row: ReactNode = <WhisperSettingsRow />) {
   current = standInValue<SettingsValue>(initial);
   const value = current;
   const settings: StandIn = {
@@ -92,7 +97,8 @@ async function open(owner: boolean) {
   page.render(
     <>
       <MeProbe />
-      <WhisperSettingsRow />
+      {row}
+      <RegistryProbe />
     </>,
   );
 }
@@ -114,6 +120,14 @@ function MeProbe() {
     <output data-me="">
       {me?.kind === "person" ? `${me.name}:${me.owner}` : "loading"}
     </output>
+  );
+}
+
+function RegistryProbe() {
+  const pages = useRegistry(ThingPages);
+  const registered = pages?.get(WhisperKind.name)?.value.settings !== undefined;
+  return (
+    <output data-things-page="">{registered ? "registered" : "missing"}</output>
   );
 }
 
@@ -196,4 +210,37 @@ it("rejects an invalid endpoint and saves URI, model and language together", asy
   );
   await page!.screen.findByText(next.uri);
   assert.deepEqual(page!.errors, []);
+});
+
+it("registers the same editor as the kind's thingPage Settings part", async () => {
+  await open(true);
+  await page!.screen.findByText("registered");
+  assert.deepEqual(page!.errors, []);
+});
+
+type RowProps = Parameters<typeof WhisperSettingsRow>[0];
+
+async function assertReadOnly(props: RowProps) {
+  await open(true, <WhisperSettingsRow {...props} />);
+  await page!.screen.findByText(initial.uri);
+  const row = page!.screen
+    .getByText(initial.uri)
+    .closest("[data-whisper-settings-row]");
+  assert.notEqual(row, null);
+  await page!.user.click(row!);
+  assert.equal(page!.screen.queryByLabelText("Server URL"), null);
+  assert.deepEqual(page!.errors, []);
+}
+
+it("does not open the editor when the host shows the part read only", async () => {
+  await assertReadOnly({ readOnly: true });
+});
+
+it("does not open the editor for a kept file", async () => {
+  const kept: KeptFrom = {
+    keeper: whisperDictationPlugin.name,
+    layer: "pi",
+    file: "pi.json",
+  };
+  await assertReadOnly({ kept });
 });

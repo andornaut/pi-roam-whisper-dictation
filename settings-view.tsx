@@ -1,6 +1,7 @@
 // The Pi owner's Whisper settings row and editor. Non-owners never hold the settings object.
 import { MicIcon } from "@earendil-works/elanor-icons-react/mic";
 import { Button, Stack } from "@earendil-works/elanor-react";
+import type { KeptFrom } from "@earendil-works/pi-roam/v1";
 import {
   ErrorLine,
   type Held,
@@ -14,7 +15,7 @@ import {
   useMessages,
   ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { messages } from "./messages.ts";
 import {
   endpointFromSettings,
@@ -25,13 +26,25 @@ import {
 const SETTINGS_READ = ["current"] as const;
 type SettingsHeld = Held<typeof WhisperSettings, typeof SETTINGS_READ>;
 
-/** This Pi's Whisper row, only while the live owner holds the settings object. */
-export function WhisperSettingsRow() {
+type WhisperSettingsRowProps = {
+  readonly readOnly?: boolean;
+  readonly kept?: KeptFrom | null;
+};
+
+/** The owner's Whisper row, read only when its host or kept file requires that. */
+export function WhisperSettingsRow({
+  readOnly = false,
+  kept = null,
+}: WhisperSettingsRowProps) {
   const { t } = useMessages(messages);
   const me = useMe();
   const owner = me?.kind === "person" && me.owner;
   const hold = useHeld(WhisperSettings, owner ? {} : undefined, SETTINGS_READ);
   const [opening, setOpening] = useState(false);
+  const editable = !readOnly && kept === null;
+  useEffect(() => {
+    if (!editable) setOpening(false);
+  }, [editable]);
   if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
   if (hold.kind !== "ready") return null;
   return (
@@ -42,9 +55,9 @@ export function WhisperSettingsRow() {
         label={t("settingsTitle")}
         description={t("settingsDescription")}
         value={hold.held.data.current.uri}
-        onChoose={() => setOpening(true)}
+        onChoose={editable ? () => setOpening(true) : undefined}
       />
-      {opening ? (
+      {opening && editable ? (
         <SettingsSheet held={hold.held} onClose={() => setOpening(false)} />
       ) : null}
     </>

@@ -16,6 +16,7 @@ export const messages = whisperDictationPlugin.messages({
     converting: "Processing audio…",
     uploading: (progress: number) => `Uploading · ${progress}%`,
     transcribing: "Transcribing…",
+    kindTitle: "Whisper dictation",
     settingsTitle: "Whisper dictation settings",
     settingsDescription: "Pi-wide Wyoming connection",
     settingsHelp:
