@@ -48,7 +48,7 @@ export async function startFakeWyoming(
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));
     let buffer = Buffer.alloc(0);
-    socket.on("data", (chunk) => {
+    socket.on("data", (chunk: Buffer) => {
       buffer = Buffer.concat([buffer, chunk]);
       for (;;) {
         const newline = buffer.indexOf(0x0a);
