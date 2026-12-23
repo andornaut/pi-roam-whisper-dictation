@@ -16,5 +16,15 @@ export const messages = whisperDictationPlugin.messages({
     converting: "Processing audio…",
     uploading: (progress: number) => `Uploading · ${progress}%`,
     transcribing: "Transcribing…",
+    settingsTitle: "Whisper dictation settings",
+    settingsDescription: "Pi-wide Wyoming connection",
+    settingsHelp:
+      "Applies when a new upload begins. An upload already in progress keeps its current server. Wyoming TCP is unencrypted; use loopback or a trusted private network.",
+    serverUrl: "Server URL",
+    model: "Model",
+    modelHint: "Model name sent in the transcribe event",
+    language: "Language",
+    languageHint: "Empty uses the server's default",
+    saveSettings: "Save settings",
   },
 });

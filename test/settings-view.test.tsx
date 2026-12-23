@@ -1,0 +1,199 @@
+// The Pi-wide settings row on page stand-ins: owner-only visibility, live revocation, validation and one atomic save.
+import assert from "node:assert/strict";
+import { afterEach, it } from "node:test";
+import {
+  allow,
+  BACKGROUND_CONTEXT as context,
+  deny,
+  Me,
+} from "@earendil-works/pi-roam/v1";
+import { ids } from "@earendil-works/pi-roam/v1/testing";
+import {
+  type PageStandIns,
+  pageStandIns,
+  type StandIn,
+  type StandInValue,
+  standInValue,
+} from "@earendil-works/pi-roam/v1/testing/page";
+import { useMe } from "@earendil-works/pi-roam/v1/web";
+import { waitFor } from "@testing-library/dom";
+import {
+  endpointFromSettings,
+  type SettingsValue,
+  WhisperSettings,
+} from "../settings.ts";
+import { WhisperSettingsRow } from "../settings-view.tsx";
+import dictationWeb from "../web.tsx";
+
+const pi = ids.workspace("pi");
+const anna = ids.person("anna");
+const initial: SettingsValue = {
+  uri: "tcp://127.0.0.1:10300",
+  model: "auto",
+  language: "en",
+};
+
+let page: PageStandIns | undefined;
+let current: StandInValue<SettingsValue>;
+
+afterEach(async () => {
+  await page?.close(context);
+  page = undefined;
+});
+
+async function open(owner: boolean) {
+  current = standInValue<SettingsValue>(initial);
+  const value = current;
+  const settings: StandIn = {
+    serve: (host, calls) => {
+      host.serve(
+        WhisperSettings,
+        (_params, _principal, _admitted, self) => ({
+          current: value.watch(self),
+          configure: async (change) => {
+            calls.record({
+              contract: WhisperSettings.name,
+              params: {},
+              method: "configure",
+              args: change,
+            });
+            const next = { ...value.value, ...change };
+            endpointFromSettings(next);
+            value.set(next);
+            return next;
+          },
+        }),
+        {
+          admit: (_params, _principal, self) =>
+            self.derive([self.get(Me, {}).me], ([me]) =>
+              me.kind === "person" && me.owner ? allow({}) : deny("owner"),
+            ),
+        },
+      );
+    },
+  };
+  page = await pageStandIns(
+    {
+      as: { person: anna, name: "Anna", owner },
+      people: [person(owner)],
+      tree: {
+        workspace: pi,
+        kind: ids.kind("pi.things.pi"),
+        name: "Root",
+        things: [],
+      },
+      serve: [settings],
+      builtIns: ["things", "transcript", "mentions", "preferences"],
+      facets: [{ name: "andornaut.whisper-dictation", facet: dictationWeb }],
+      address: `/w/${pi}`,
+    },
+    context,
+  );
+  page.render(
+    <>
+      <MeProbe />
+      <WhisperSettingsRow />
+    </>,
+  );
+}
+
+function person(owner: boolean) {
+  return {
+    person: anna,
+    name: "Anna",
+    owner,
+    machineOwner: false,
+    firstRole: null,
+    roleCount: 0,
+  };
+}
+
+function MeProbe() {
+  const me = useMe();
+  return (
+    <output data-me="">
+      {me?.kind === "person" ? `${me.name}:${me.owner}` : "loading"}
+    </output>
+  );
+}
+
+it("keeps the settings row and editor away from a non-owner", async () => {
+  await open(false);
+  await page!.screen.findByText("Anna:false");
+  assert.equal(page!.screen.queryByText("Whisper dictation settings"), null);
+  assert.equal(page!.screen.queryByText(initial.uri), null);
+  assert.deepEqual(page!.errors, []);
+});
+
+it("shows the row to an owner and closes it when ownership is revoked", async () => {
+  await open(true);
+  await page!.screen.findByText("Anna:true");
+  await page!.screen.findByText(initial.uri);
+  page!.behavior.setPiPeople([person(false)]);
+  await page!.screen.findByText("Anna:false");
+  await waitFor(() =>
+    assert.equal(page!.screen.queryByText(initial.uri), null),
+  );
+
+  page!.behavior.setPiPeople([person(true)]);
+  await page!.screen.findByText("Anna:true");
+  await page!.user.click(await page!.screen.findByText(initial.uri));
+  await page!.screen.findByLabelText("Server URL");
+  page!.behavior.setPiPeople([person(false)]);
+  await page!.screen.findByText("Anna:false");
+  await waitFor(() =>
+    assert.equal(page!.screen.queryByLabelText("Server URL"), null),
+  );
+  assert.equal(page!.screen.queryByText(initial.uri), null);
+  assert.deepEqual(page!.errors, []);
+});
+
+it("rejects an invalid endpoint and saves URI, model and language together", async () => {
+  await open(true);
+  await page!.user.click(await page!.screen.findByText(initial.uri));
+  const uri = await page!.screen.findByLabelText("Server URL");
+  const model = page!.screen.getByLabelText(/^Model/);
+  const language = page!.screen.getByLabelText(/^Language/);
+  assert.equal((uri as HTMLInputElement).value, initial.uri);
+  assert.equal((model as HTMLInputElement).value, initial.model);
+  assert.equal((language as HTMLInputElement).value, initial.language);
+  await page!.screen.findByText(/Wyoming TCP is unencrypted/);
+
+  await page!.user.clear(uri);
+  await page!.user.type(uri, "https://example.com");
+  await page!.user.click(
+    page!.screen.getByRole("button", { name: "Save settings" }),
+  );
+  await page!.screen.findByText(/must use tcp:/);
+  assert.deepEqual(current.value, initial);
+  assert.equal(
+    page!.log.calls.filter((call) => call.method === "configure").length,
+    0,
+  );
+
+  const next: SettingsValue = {
+    uri: "tcp://localhost:11000",
+    model: "small",
+    language: "",
+  };
+  await page!.user.clear(uri);
+  await page!.user.type(uri, next.uri);
+  await page!.user.clear(model);
+  await page!.user.type(model, next.model);
+  await page!.user.clear(language);
+  await page!.user.click(
+    page!.screen.getByRole("button", { name: "Save settings" }),
+  );
+  await waitFor(() =>
+    assert.equal(page!.screen.queryByLabelText("Server URL"), null),
+  );
+  assert.deepEqual(current.value, next);
+  assert.deepEqual(
+    page!.log.calls
+      .filter((call) => call.method === "configure")
+      .map((call) => call.args),
+    [next],
+  );
+  await page!.screen.findByText(next.uri);
+  assert.deepEqual(page!.errors, []);
+});

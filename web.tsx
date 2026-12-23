@@ -5,13 +5,18 @@ import { MicIcon } from "@earendil-works/elanor-icons-react/mic";
 import { StopIcon } from "@earendil-works/elanor-icons-react/stop";
 import { IconButton } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { CloseIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+  CloseIcon,
+  PiSettings,
+  useMessages,
+} from "@earendil-works/pi-roam/v1/web";
 import {
   type ComposerButtonProps,
   composerPart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { messages } from "./messages.ts";
 import { whisperDictationPlugin } from "./plugin.ts";
+import { WhisperSettingsRow } from "./settings-view.tsx";
 import { useDictation } from "./use-dictation.ts";
 
 export default defineFacet((_host, self) => {
@@ -20,6 +25,14 @@ export default defineFacet((_host, self) => {
     part: whisperDictationPlugin.id("dictate"),
     component: Dictate,
   });
+  self.contribute(PiSettings, [
+    {
+      slot: "this-pi",
+      part: whisperDictationPlugin.id("settings"),
+      order: 20,
+      component: WhisperSettingsRow,
+    },
+  ]);
   self.contribute(Translations, messages.translations);
 });
 

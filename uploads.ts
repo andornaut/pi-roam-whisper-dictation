@@ -18,6 +18,7 @@ import {
 
 type Upload = {
   readonly format: PcmFormat;
+  readonly endpoint: WyomingEndpoint;
   readonly bytes: number;
   readonly chunks: Buffer[];
   received: number;
@@ -56,10 +57,8 @@ export class UploadStore {
   private readonly uploads = new Map<string, Upload>();
   private readonly now: () => number;
   private readonly makeId: () => string;
-  private readonly endpoint: WyomingEndpoint;
 
-  constructor(endpoint: WyomingEndpoint, options: UploadStoreOptions = {}) {
-    this.endpoint = endpoint;
+  constructor(options: UploadStoreOptions = {}) {
     this.now = options.now ?? Date.now;
     this.makeId = options.makeId ?? randomUUID;
   }
@@ -79,7 +78,10 @@ export class UploadStore {
     return upload;
   }
 
-  begin({ rate, width, channels, bytes }: Static<typeof BeginUpload>): {
+  begin(
+    { rate, width, channels, bytes }: Static<typeof BeginUpload>,
+    endpoint: WyomingEndpoint,
+  ): {
     upload: string;
   } {
     this.prune();
@@ -104,6 +106,7 @@ export class UploadStore {
     const id = this.makeId();
     this.uploads.set(id, {
       format: { rate, width, channels },
+      endpoint,
       bytes,
       chunks: [],
       received: 0,
@@ -166,7 +169,7 @@ export class UploadStore {
       return await transcribePcm(
         Buffer.concat(upload.chunks, upload.bytes),
         upload.format,
-        this.endpoint,
+        upload.endpoint,
         signal,
       );
     } finally {

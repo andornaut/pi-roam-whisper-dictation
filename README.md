@@ -13,7 +13,7 @@ Start/stop dictation for Pi Roam using a [Wyoming Faster Whisper](https://github
 - Browser-side conversion to signed 16-bit little-endian, mono PCM at 16 kHz
 - Ordered, chunked uploads with a 10-minute recording limit
 - A dependency-free Wyoming TCP client with timeouts and cancellation
-- Owner-controlled endpoint, model and language settings
+- Pi-wide, owner-only endpoint, model and language settings
 - Transcripts inserted at the caret for review, never sent automatically
 
 ## Requirements
@@ -49,19 +49,23 @@ The plugin inserts only the final transcript. It does not show live partial text
 
 ## Configuration
 
-The Pi Roam server reads these environment variables when the plugin loads. Change them in the server's environment and restart Pi Roam. Page users cannot change the endpoint. The default loopback address refers to the Pi Roam server machine, not the browser machine.
+Pi owners manage one Pi-wide Wyoming endpoint, model and language under **This Pi**, then **Whisper dictation settings**. This is administrative configuration, not a per-person preference, because it controls where microphone audio is sent. Viewers can keep dictating but cannot read or change these settings.
 
-| Variable                   | Default                 | Purpose                                                                                                                                                               |
-| -------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PI_ROAM_WHISPER_URI`      | `tcp://127.0.0.1:10300` | Wyoming endpoint in the form `tcp://host[:port][/]`. The port defaults to `10300`. One trailing `/` is accepted. Credentials, query strings and fragments are refused |
-| `PI_ROAM_WHISPER_MODEL`    | `auto`                  | Model name sent in the `transcribe` event, from 1 to 200 characters                                                                                                   |
-| `PI_ROAM_WHISPER_LANGUAGE` | `en`                    | Language sent in the `transcribe` event, at most 35 characters. Set it to an empty string to omit the field and use the server's default                              |
+Saved changes apply when a new upload begins, without restarting Pi Roam. Each upload keeps the endpoint, model and language captured at its `begin`, so a settings change cannot redirect an upload already in progress.
 
-The client sends Wyoming protocol version `1.12.0` and accepts final and streaming transcript events.
+The first settings document is seeded from these environment variables. Once settings exist, later environment changes do not override them. Use the owner settings page for subsequent changes. The default loopback address refers to the Pi Roam server machine, not the browser machine.
 
-### Example: our current configuration
+| Variable                   | Initial value           | Purpose                                                                                                                                                                       |
+| -------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PI_ROAM_WHISPER_URI`      | `tcp://127.0.0.1:10300` | Initial Wyoming endpoint in the form `tcp://host[:port][/]`. The port defaults to `10300`. One trailing `/` is accepted. Credentials, query strings and fragments are refused |
+| `PI_ROAM_WHISPER_MODEL`    | `auto`                  | Initial model name sent in the `transcribe` event, from 1 to 200 characters                                                                                                   |
+| `PI_ROAM_WHISPER_LANGUAGE` | `en`                    | Initial language sent in the `transcribe` event, at most 35 characters. Set it to an empty string to omit the field and use the server's default                              |
 
-The effective settings are evaluated in endpoint, model, language order. Only the endpoint is explicitly overridden in the service drop-in. The model and language entries below show their defaults so the example is complete. Custom model and language overrides, live partial transcripts and automatic sending are not enabled.
+The same validation applies to environment defaults and settings-page input. The client sends Wyoming protocol version `1.12.0` and accepts final and streaming transcript events. Only the final transcript is inserted.
+
+### Example: initial service configuration
+
+This sanitized drop-in shows complete initial values. Live partial transcripts and automatic sending are not enabled.
 
 ```ini
 # /path/to/pi/whisper-endpoint.conf
@@ -71,14 +75,15 @@ Environment=PI_ROAM_WHISPER_MODEL=auto
 Environment=PI_ROAM_WHISPER_LANGUAGE=en
 ```
 
-The hostname alias keeps the endpoint stable when a container address changes. The Wyoming server chooses the model with `auto`, while `en` makes the transcription language explicit. The endpoint uses Wyoming's default TCP port and contains no credentials, query string or fragment. The hostname and path are documentation placeholders.
+These values seed the settings document only when no saved settings exist. After the first load, owners make changes under **This Pi** instead of relying on the environment. The hostname and path are documentation placeholders. The Wyoming server remains responsible for model selection and transcription.
 
-With this configuration:
+With this initial configuration:
 
 - The browser records audio, converts it to 16 kHz signed 16-bit mono PCM and uploads ordered chunks to the Pi Roam server.
-- The Pi Roam server connects to `whisper.example.com:10300` and requests the `auto` model with language `en`.
+- The Pi Roam server connects to the currently configured Wyoming endpoint and sends the current model and language when each upload begins.
+- Owner changes affect new uploads without a restart. An upload already in progress keeps its original settings.
 - The final transcript is inserted at the caret for review and editing. It is never sent automatically.
-- Pi Roam `^1.11.0` and a secure browser context, normally HTTPS or localhost, are required. The endpoint refers to the Pi Roam server machine, not the browser machine. Wyoming TCP is not encrypted, so use loopback or a trusted private network.
+- Pi Roam `^1.11.0` and a secure browser context, normally HTTPS or localhost, are required. Wyoming TCP is not encrypted, so use loopback or a trusted private network.
 
 ## Privacy and safety
 
@@ -91,9 +96,9 @@ Audio follows this path:
 
 Wyoming TCP is not encrypted. Use a loopback address or a trusted private network.
 
-The plugin does not intentionally write audio or transcripts to Pi Roam's stores or logs. Finished and cancelled uploads are deleted from memory. Pruning runs when a new upload begins: idle entries are creation-based and expire after ten minutes, while active transcriptions are not pruned. At most four upload sessions are retained at once.
+The plugin does not intentionally write audio or transcripts to Pi Roam's stores or logs. The persisted settings document contains only the endpoint URI, model and language. Finished and cancelled uploads are deleted from memory. Pruning runs when a new upload begins: idle entries are creation-based and expire after ten minutes, while active transcriptions are not pruned. At most four upload sessions are retained at once.
 
-The service's Use tick is granted at Viewer level. Anyone with that permission can submit PCM to the owner-configured endpoint through `begin`, `append`, `finish` and `cancel`.
+The service's Use tick is granted at Viewer level. Anyone with that permission can submit PCM to the owner-configured endpoint through `begin`, `append`, `finish` and `cancel`. Only Pi owners can read or change the endpoint configuration.
 
 The microphone is stopped on success, failure, cancellation and component unmount. Late transcript responses are not inserted after cancellation.
 
