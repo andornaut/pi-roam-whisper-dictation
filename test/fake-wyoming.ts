@@ -25,8 +25,12 @@ function frame(
       ? undefined
       : Buffer.from(JSON.stringify(data));
   const header: Record<string, unknown> = { type, version: "1.12.0" };
-  if (dataBytes) header.data_length = dataBytes.length;
-  if (payload?.length) header.payload_length = payload.length;
+  if (dataBytes) {
+    header.data_length = dataBytes.length;
+  }
+  if (payload?.length) {
+    header.payload_length = payload.length;
+  }
   return Buffer.concat([
     Buffer.from(`${JSON.stringify(header)}\n`),
     ...(dataBytes ? [dataBytes] : []),
@@ -52,14 +56,18 @@ export async function startFakeWyoming(
       buffer = Buffer.concat([buffer, chunk]);
       for (;;) {
         const newline = buffer.indexOf(0x0a);
-        if (newline < 0) return;
+        if (newline < 0) {
+          return;
+        }
         const header = JSON.parse(
           buffer.subarray(0, newline).toString("utf8"),
         ) as Record<string, unknown>;
         const dataLength = length(header, "data_length");
         const payloadLength = length(header, "payload_length");
         const size = newline + 1 + dataLength + payloadLength;
-        if (buffer.length < size) return;
+        if (buffer.length < size) {
+          return;
+        }
         let data = (header.data ?? {}) as Record<string, unknown>;
         if (dataLength > 0) {
           data = {
@@ -96,8 +104,9 @@ export async function startFakeWyoming(
     server.listen(0, options.host ?? "127.0.0.1", () => resolve());
   });
   const address = server.address();
-  if (address === null || typeof address === "string")
+  if (address === null || typeof address === "string") {
     throw new Error("fake Wyoming has no TCP address");
+  }
   const host = address.address.includes(":")
     ? `[${address.address}]`
     : address.address;
@@ -112,7 +121,9 @@ export async function startFakeWyoming(
           .map((event) => event.payload ?? Buffer.alloc(0)),
       ),
     close: async () => {
-      for (const socket of sockets) socket.destroy();
+      for (const socket of sockets) {
+        socket.destroy();
+      }
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },
   };

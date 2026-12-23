@@ -42,21 +42,25 @@ export function endpointFromEnv(
   }
   const model = env.PI_ROAM_WHISPER_MODEL ?? "auto";
   const language = env.PI_ROAM_WHISPER_LANGUAGE ?? "en";
-  if (model.length === 0)
+  if (model.length === 0) {
     throw new Error("PI_ROAM_WHISPER_MODEL must not be empty");
-  if (model.length > 200)
+  }
+  if (model.length > 200) {
     throw new Error("PI_ROAM_WHISPER_MODEL must be at most 200 characters");
-  if (language.length > 35)
+  }
+  if (language.length > 35) {
     throw new Error("PI_ROAM_WHISPER_LANGUAGE must be at most 35 characters");
+  }
   const hostname = uri.hostname;
   const host =
     hostname.startsWith("[") && hostname.endsWith("]")
       ? hostname.slice(1, -1)
       : hostname;
-  if (host === "")
+  if (host === "") {
     throw new Error(
       "PI_ROAM_WHISPER_URI must name a host and a valid TCP port",
     );
+  }
   return {
     host,
     port,

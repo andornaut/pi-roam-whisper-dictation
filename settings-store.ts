@@ -1,11 +1,12 @@
 // The Pi-wide settings document and its server-local and owner-only objects.
 import type { FacetHost, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { admitOwner } from "@earendil-works/pi-roam/v1/server";
+
 import { whisperDictationPlugin } from "./plugin.ts";
 import {
   endpointFromSettings,
-  SettingsValue,
   settingsFromEnv,
+  SettingsValue,
   WhisperSettings,
   WhisperSettingsStore,
 } from "./settings.ts";
@@ -38,8 +39,9 @@ export function serveSettingsStore(host: FacetHost<PiRoamPrincipal>): void {
           draft.model = saved.model;
           draft.language = saved.language;
         }, ctx);
-        if (saved === undefined)
+        if (saved === undefined) {
           throw new Error("Whisper settings were not saved");
+        }
         return saved;
       },
     };

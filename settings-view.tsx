@@ -15,6 +15,7 @@ import {
   ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
+
 import { messages } from "./messages.ts";
 import {
   endpointFromSettings,
@@ -32,17 +33,23 @@ type WhisperSettingsRowProps = {
 
 /** The owner's inline editor, or a static value row when its host or kept file is read only. */
 export function WhisperSettingsRow({
-  readOnly = false,
   kept = null,
+  readOnly = false,
 }: WhisperSettingsRowProps) {
   const { t } = useMessages(messages);
   const me = useMe();
   const owner = me?.kind === "person" && me.owner;
   const hold = useHeld(WhisperSettings, owner ? {} : undefined, SETTINGS_READ);
   const editable = !readOnly && kept === null;
-  if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
-  if (hold.kind !== "ready") return null;
-  if (editable) return <SettingsForm held={hold.held} />;
+  if (hold.kind === "failed") {
+    return <ErrorLine text={hold.error} />;
+  }
+  if (hold.kind !== "ready") {
+    return null;
+  }
+  if (editable) {
+    return <SettingsForm held={hold.held} />;
+  }
   return (
     <ValueRow
       data={{ "data-whisper-settings-row": "" }}
@@ -65,7 +72,9 @@ function SettingsForm({ held }: { readonly held: SettingsHeld }) {
   const [saved, setSaved] = useState(false);
 
   const save = async () => {
-    if (action.pending) return;
+    if (action.pending) {
+      return;
+    }
     const next: SettingsValue = {
       uri: uri.trim(),
       model: model.trim(),

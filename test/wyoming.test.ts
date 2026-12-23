@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { Socket } from "node:net";
 import { it } from "node:test";
+
 import { endpointFromEnv, transcribePcm } from "../wyoming.ts";
-import { EventReader, encodeEvent } from "../wyoming-protocol.ts";
+import { encodeEvent, EventReader } from "../wyoming-protocol.ts";
 import { startFakeWyoming } from "./fake-wyoming.ts";
 
 it("encodes exact Wyoming wire bytes", () => {
@@ -58,8 +59,9 @@ it("parses data and payload one byte at a time", async () => {
     Buffer.from([1, 2, 3, 4]),
   );
   try {
-    for (let index = 0; index < bytes.length; index += 1)
+    for (let index = 0; index < bytes.length; index += 1) {
       socket.emit("data", bytes.subarray(index, index + 1));
+    }
     assert.deepEqual(await reader.read(AbortSignal.timeout(1_000)), {
       type: "audio-chunk",
       data: { rate: 16_000, width: 2, channels: 1 },
@@ -175,8 +177,9 @@ it("normalizes IPv6 literals for parsing and connection", async (t) => {
         ["EAFNOSUPPORT", "EADDRNOTAVAIL", "ENOTFOUND"].includes(
           error.code ?? "",
         )
-      )
+      ) {
         return undefined;
+      }
       throw error;
     },
   );

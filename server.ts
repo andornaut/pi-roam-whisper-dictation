@@ -6,6 +6,7 @@ import {
   type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
+
 import { WhisperKind } from "./contract.ts";
 import { endpointFromSettings, WhisperSettingsStore } from "./settings.ts";
 import { serveSettingsStore } from "./settings-store.ts";

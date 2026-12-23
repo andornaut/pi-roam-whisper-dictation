@@ -14,6 +14,7 @@ import {
   type ComposerButtonProps,
   composerPart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
+
 import { WhisperKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { whisperDictationPlugin } from "./plugin.ts";
@@ -36,20 +37,20 @@ export default defineFacet((_host, self) => {
   self.contribute(Translations, messages.translations);
 });
 
-export function Dictate({ insert, focus, where }: ComposerButtonProps) {
+export function Dictate({ focus, insert, where }: ComposerButtonProps) {
   const { t } = useMessages(messages);
   const {
-    service,
-    availability,
-    phase,
-    seconds,
-    progress,
-    error,
-    busy,
-    cleanupError,
-    retryCleanup,
-    cancel,
     activate,
+    availability,
+    busy,
+    cancel,
+    cleanupError,
+    error,
+    phase,
+    progress,
+    retryCleanup,
+    seconds,
+    service,
   } = useDictation({
     insert,
     focus,

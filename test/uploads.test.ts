@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+
 import { UploadStore } from "../uploads.ts";
 import { endpointFromEnv, type WyomingEndpoint } from "../wyoming.ts";
 import { startFakeWyoming } from "./fake-wyoming.ts";
@@ -75,7 +76,9 @@ it("caps retained sessions and prunes expired idle sessions only when a new one 
     now: () => now,
     makeId: () => `id-${++next}`,
   });
-  for (let index = 0; index < 4; index += 1) store.begin(input, endpoint);
+  for (let index = 0; index < 4; index += 1) {
+    store.begin(input, endpoint);
+  }
   assert.throws(() => store.begin(input, endpoint), /too many uploads/);
   now = 10 * 60_000 + 1;
   assert.deepEqual(store.begin(input, endpoint), { upload: "id-5" });

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+
 import {
   endpointFromSettings,
-  type SettingsValue,
   settingsFromEnv,
+  type SettingsValue,
 } from "../settings.ts";
 import { endpointFromEnv } from "../wyoming.ts";
 

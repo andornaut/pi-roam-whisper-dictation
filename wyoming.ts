@@ -1,8 +1,9 @@
 // Batch PCM transcription over Wyoming. Shared endpoint parsing lives in endpoint-uri.ts.
 import { once } from "node:events";
 import { createConnection } from "node:net";
+
 import type { WyomingEndpoint } from "./endpoint-uri.ts";
-import { EventReader, encodeEvent } from "./wyoming-protocol.ts";
+import { encodeEvent, EventReader } from "./wyoming-protocol.ts";
 
 export type { WyomingEndpoint } from "./endpoint-uri.ts";
 export { endpointFromEnv } from "./endpoint-uri.ts";
@@ -36,7 +37,9 @@ export async function transcribePcm(
     await once(socket, "connect", { signal });
     const client = new EventReader(socket);
     const request: Record<string, unknown> = { name: endpoint.model };
-    if (endpoint.language !== undefined) request.language = endpoint.language;
+    if (endpoint.language !== undefined) {
+      request.language = endpoint.language;
+    }
     await client.write(encodeEvent("transcribe", request), signal);
     await client.write(
       encodeEvent("audio-start", { ...format, timestamp: 0 }),
@@ -94,7 +97,9 @@ export async function transcribePcm(
               ? event.data.language
               : undefined,
         };
-        if (!streaming) return final;
+        if (!streaming) {
+          return final;
+        }
         continue;
       }
       if (event.type === "transcript-stop") {

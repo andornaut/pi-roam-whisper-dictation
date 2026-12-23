@@ -12,7 +12,9 @@ export function recordingMimeType(): string | undefined {
     "audio/ogg;codecs=opus",
     "audio/mp4",
   ]) {
-    if (MediaRecorder.isTypeSupported(candidate)) return candidate;
+    if (MediaRecorder.isTypeSupported(candidate)) {
+      return candidate;
+    }
   }
   return undefined;
 }
@@ -67,9 +69,12 @@ export async function recordingToPcm(blob: Blob): Promise<Uint8Array> {
   } finally {
     await context.close();
   }
-  if (decoded.length === 0) throw new Error("No audio was recorded");
-  if (decoded.duration > MAX_SECONDS)
+  if (decoded.length === 0) {
+    throw new Error("No audio was recorded");
+  }
+  if (decoded.duration > MAX_SECONDS) {
     throw new Error("Recordings are limited to 10 minutes");
+  }
 
   const offline = new OfflineContextClass(
     1,
@@ -81,6 +86,8 @@ export async function recordingToPcm(blob: Blob): Promise<Uint8Array> {
   source.connect(offline.destination);
   source.start(0);
   const rendered = await offline.startRendering();
-  if (rendered.length === 0) throw new Error("No audio was recorded");
+  if (rendered.length === 0) {
+    throw new Error("No audio was recorded");
+  }
   return floatToPcm16LE(rendered.getChannelData(0));
 }

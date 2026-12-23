@@ -2,9 +2,10 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import {
-  type Ctx,
   BACKGROUND_CONTEXT as context,
+  type Ctx,
   type PiRoamPrincipal,
   type Reference,
 } from "@earendil-works/pi-roam/v1";
@@ -12,6 +13,7 @@ import {
   type KindServer,
   kindServer,
 } from "@earendil-works/pi-roam/v1/testing";
+
 import { WhisperKind } from "../contract.ts";
 import { whisperDictationPlugin } from "../plugin.ts";
 import dictationServer from "../server.ts";
@@ -63,12 +65,21 @@ beforeEach(async () => {
 afterEach(async () => {
   await k.close();
   await fake.close();
-  if (oldUri === undefined) delete process.env.PI_ROAM_WHISPER_URI;
-  else process.env.PI_ROAM_WHISPER_URI = oldUri;
-  if (oldModel === undefined) delete process.env.PI_ROAM_WHISPER_MODEL;
-  else process.env.PI_ROAM_WHISPER_MODEL = oldModel;
-  if (oldLanguage === undefined) delete process.env.PI_ROAM_WHISPER_LANGUAGE;
-  else process.env.PI_ROAM_WHISPER_LANGUAGE = oldLanguage;
+  if (oldUri === undefined) {
+    delete process.env.PI_ROAM_WHISPER_URI;
+  } else {
+    process.env.PI_ROAM_WHISPER_URI = oldUri;
+  }
+  if (oldModel === undefined) {
+    delete process.env.PI_ROAM_WHISPER_MODEL;
+  } else {
+    process.env.PI_ROAM_WHISPER_MODEL = oldModel;
+  }
+  if (oldLanguage === undefined) {
+    delete process.env.PI_ROAM_WHISPER_LANGUAGE;
+  } else {
+    process.env.PI_ROAM_WHISPER_LANGUAGE = oldLanguage;
+  }
 });
 
 it("uploads ordered PCM chunks and returns the Wyoming transcript", async () => {

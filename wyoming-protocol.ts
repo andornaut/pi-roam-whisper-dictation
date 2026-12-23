@@ -24,9 +24,12 @@ export function encodeEvent(
       ? undefined
       : Buffer.from(JSON.stringify(data), "utf8");
   const header: Record<string, unknown> = { type, version: PROTOCOL_VERSION };
-  if (dataBytes !== undefined) header.data_length = dataBytes.length;
-  if (payload !== undefined && payload.length > 0)
+  if (dataBytes !== undefined) {
+    header.data_length = dataBytes.length;
+  }
+  if (payload !== undefined && payload.length > 0) {
     header.payload_length = payload.length;
+  }
   return Buffer.concat([
     Buffer.from(`${JSON.stringify(header)}\n`, "utf8"),
     ...(dataBytes === undefined ? [] : [dataBytes]),
@@ -74,7 +77,9 @@ export class EventReader {
     this.buffer =
       this.buffer.length === 0 ? chunk : Buffer.concat([this.buffer, chunk]);
     try {
-      while (this.parseOne()) this.notify();
+      while (this.parseOne()) {
+        this.notify();
+      }
     } catch (error) {
       this.fail(error instanceof Error ? error : new Error(String(error)));
       this.socket.destroy();
@@ -85,17 +90,20 @@ export class EventReader {
   private parseOne(): boolean {
     const newline = this.buffer.indexOf(0x0a);
     if (newline < 0) {
-      if (this.buffer.length > MAX_HEADER_BYTES)
+      if (this.buffer.length > MAX_HEADER_BYTES) {
         throw new Error("Wyoming header exceeds 64 KiB");
+      }
       return false;
     }
-    if (newline > MAX_HEADER_BYTES)
+    if (newline > MAX_HEADER_BYTES) {
       throw new Error("Wyoming header exceeds 64 KiB");
+    }
     const header = JSON.parse(
       this.buffer.subarray(0, newline).toString("utf8"),
     ) as Record<string, unknown>;
-    if (typeof header.type !== "string")
+    if (typeof header.type !== "string") {
       throw new Error("Wyoming event has no type");
+    }
     const dataLength = lengthOf(
       header.data_length,
       MAX_DATA_BYTES,
@@ -107,7 +115,9 @@ export class EventReader {
       "payload_length",
     );
     const frameBytes = newline + 1 + dataLength + payloadLength;
-    if (this.buffer.length < frameBytes) return false;
+    if (this.buffer.length < frameBytes) {
+      return false;
+    }
 
     let data = (header.data ?? {}) as Record<string, unknown>;
     if (dataLength > 0) {
@@ -131,14 +141,21 @@ export class EventReader {
 
   async read(signal: AbortSignal): Promise<WyomingEvent> {
     for (;;) {
-      if (signal.aborted) throw abortReason(signal);
+      if (signal.aborted) {
+        throw abortReason(signal);
+      }
       const event = this.events.shift();
-      if (event !== undefined) return event;
-      if (this.failure !== undefined) throw this.failure;
-      if (this.closed)
+      if (event !== undefined) {
+        return event;
+      }
+      if (this.failure !== undefined) {
+        throw this.failure;
+      }
+      if (this.closed) {
         throw new Error(
           "Wyoming server disconnected before returning a transcript",
         );
+      }
       await new Promise<void>((resolve, reject) => {
         const abort = () => {
           this.wake = undefined;
@@ -149,29 +166,40 @@ export class EventReader {
           signal.removeEventListener("abort", abort);
           resolve();
         };
-        if (signal.aborted) return abort();
+        if (signal.aborted) {
+          return abort();
+        }
         signal.addEventListener("abort", abort, { once: true });
       });
     }
   }
 
   async write(bytes: Buffer, signal: AbortSignal): Promise<void> {
-    if (this.socket.destroyed) throw new Error("Wyoming socket is closed");
+    if (this.socket.destroyed) {
+      throw new Error("Wyoming socket is closed");
+    }
     await new Promise<void>((resolve, reject) => {
       const abort = () => reject(abortReason(signal));
-      if (signal.aborted) return abort();
+      if (signal.aborted) {
+        return abort();
+      }
       signal.addEventListener("abort", abort, { once: true });
       this.socket.write(bytes, (error) => {
         signal.removeEventListener("abort", abort);
-        if (error) reject(error);
-        else resolve();
+        if (error) {
+          reject(error);
+        } else {
+          resolve();
+        }
       });
     });
   }
 }
 
 function lengthOf(value: unknown, maximum: number, field: string): number {
-  if (value === undefined) return 0;
+  if (value === undefined) {
+    return 0;
+  }
   if (
     typeof value !== "number" ||
     !Number.isInteger(value) ||

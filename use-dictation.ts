@@ -4,6 +4,7 @@ import { type Context, idOf } from "@earendil-works/pi-roam/v1";
 import { useAction, useThing, useThings } from "@earendil-works/pi-roam/v1/web";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+
 import {
   MAX_SECONDS,
   PCM_CHUNK_BYTES,
@@ -46,7 +47,9 @@ type CleanupError = {
 };
 
 function stopRecorder(recorder: MediaRecorder): Promise<void> {
-  if (recorder.state === "inactive") return Promise.resolve();
+  if (recorder.state === "inactive") {
+    return Promise.resolve();
+  }
   return new Promise((resolve) => {
     recorder.addEventListener("stop", () => resolve(), { once: true });
     recorder.stop();
@@ -57,7 +60,7 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function useDictation({ insert, focus, where }: DictationOptions) {
+export function useDictation({ focus, insert, where }: DictationOptions) {
   const listed = useThings(where.workspace, { kind: WhisperKind });
   const row =
     listed.kind === "ready"
@@ -96,29 +99,39 @@ export function useDictation({ insert, focus, where }: DictationOptions) {
   const isCurrent = (operation: Operation) =>
     operationRef.current === operation && !operation.cleaned;
   const setOperationPhase = (operation: Operation, next: Phase) => {
-    if (!isCurrent(operation)) return;
+    if (!isCurrent(operation)) {
+      return;
+    }
     operation.phase = next;
     phaseRef.current = next;
     setPhase(next);
   };
   const stopCapture = (operation: Operation) => {
-    if (operation.captureStopped) return;
+    if (operation.captureStopped) {
+      return;
+    }
     operation.captureStopped = true;
     if (operation.timer !== undefined) {
       window.clearInterval(operation.timer);
       operation.timer = undefined;
     }
-    if (operation.recorder?.state === "recording") operation.recorder.stop();
+    if (operation.recorder?.state === "recording") {
+      operation.recorder.stop();
+    }
     operation.stream?.getTracks().forEach((track) => {
       track.stop();
     });
     operation.stream = undefined;
   };
   const cleanupOperation = (operation: Operation) => {
-    if (operation.cleaned) return;
+    if (operation.cleaned) {
+      return;
+    }
     operation.cleaned = true;
     stopCapture(operation);
-    if (operationRef.current === operation) operationRef.current = undefined;
+    if (operationRef.current === operation) {
+      operationRef.current = undefined;
+    }
   };
   const clearCleanupError = (operation: Operation) => {
     setCleanupErrors((current) => {
@@ -129,10 +142,11 @@ export function useDictation({ insert, focus, where }: DictationOptions) {
   const reportCleanupError = (operation: Operation, message: string) => {
     setCleanupErrors((current) => {
       const existing = current.some((entry) => entry.operation === operation);
-      if (existing)
+      if (existing) {
         return current.map((entry) =>
           entry.operation === operation ? { operation, message } : entry,
         );
+      }
       return [...current, { operation, message }];
     });
   };
@@ -191,23 +205,33 @@ export function useDictation({ insert, focus, where }: DictationOptions) {
   };
   const call = async <T>(run: (ctx: Context) => T | Promise<T>): Promise<T> => {
     const result = await action.overlap(run);
-    if (result.kind === "failed") throw new Error(result.error);
+    if (result.kind === "failed") {
+      throw new Error(result.error);
+    }
     return result.value;
   };
 
   const stopAndTranscribe = async (operation: Operation) => {
-    if (!isCurrent(operation) || operation.phase !== "recording") return;
+    if (!isCurrent(operation) || operation.phase !== "recording") {
+      return;
+    }
     const recorder = operation.recorder;
     const currentService = service;
-    if (recorder === undefined || currentService === undefined) return;
+    if (recorder === undefined || currentService === undefined) {
+      return;
+    }
     setOperationPhase(operation, "converting");
     try {
       await stopRecorder(recorder);
-      if (!isCurrent(operation)) return;
+      if (!isCurrent(operation)) {
+        return;
+      }
       stopCapture(operation);
       const blob = new Blob(operation.chunks, { type: recorder.mimeType });
       const pcm = await recordingToPcm(blob);
-      if (!isCurrent(operation)) return;
+      if (!isCurrent(operation)) {
+        return;
+      }
 
       const begun = await call((ctx) =>
         currentService.begin(
@@ -263,11 +287,17 @@ export function useDictation({ insert, focus, where }: DictationOptions) {
         currentService.finish({ upload: begun.upload }, ctx),
       );
       const current = isCurrent(operation) && operation.upload === owned;
-      if (operation.upload === owned) operation.upload = undefined;
+      if (operation.upload === owned) {
+        operation.upload = undefined;
+      }
       clearCleanupError(operation);
-      if (!current) return;
+      if (!current) {
+        return;
+      }
       const text = transcript.text.trim();
-      if (text === "") throw new Error("Whisper returned an empty transcript");
+      if (text === "") {
+        throw new Error("Whisper returned an empty transcript");
+      }
       insert(`${text} `);
       completeOperation(operation, "idle");
       focus();
@@ -277,8 +307,12 @@ export function useDictation({ insert, focus, where }: DictationOptions) {
   };
 
   const startRecording = async () => {
-    if (cleanupError !== undefined) return;
-    if (phaseRef.current !== "idle" && phaseRef.current !== "error") return;
+    if (cleanupError !== undefined) {
+      return;
+    }
+    if (phaseRef.current !== "idle" && phaseRef.current !== "error") {
+      return;
+    }
     if (service === undefined) {
       setError("Whisper dictation is unavailable in this space");
       phaseRef.current = "error";
@@ -341,8 +375,12 @@ export function useDictation({ insert, focus, where }: DictationOptions) {
       );
       operation.recorder = recorder;
       recorder.addEventListener("dataavailable", (event) => {
-        if (!isCurrent(operation) || operation.recorder !== recorder) return;
-        if (event.data.size > 0) operation.chunks.push(event.data);
+        if (!isCurrent(operation) || operation.recorder !== recorder) {
+          return;
+        }
+        if (event.data.size > 0) {
+          operation.chunks.push(event.data);
+        }
       });
       recorder.addEventListener("error", () =>
         fail(operation, new Error("The browser's recorder failed")),
@@ -351,10 +389,14 @@ export function useDictation({ insert, focus, where }: DictationOptions) {
       setOperationPhase(operation, "recording");
       const started = Date.now();
       operation.timer = window.setInterval(() => {
-        if (!isCurrent(operation)) return;
+        if (!isCurrent(operation)) {
+          return;
+        }
         const elapsed = (Date.now() - started) / 1000;
         setSeconds(Math.floor(elapsed));
-        if (elapsed >= MAX_SECONDS) void stopAndTranscribe(operation);
+        if (elapsed >= MAX_SECONDS) {
+          void stopAndTranscribe(operation);
+        }
       }, 250);
     } catch (cause) {
       fail(operation, cause);
@@ -374,16 +416,20 @@ export function useDictation({ insert, focus, where }: DictationOptions) {
   };
   const activate = () => {
     const operation = operationRef.current;
-    if (operation?.phase === "recording") void stopAndTranscribe(operation);
-    else if (
+    if (operation?.phase === "recording") {
+      void stopAndTranscribe(operation);
+    } else if (
       phase !== "converting" &&
       phase !== "uploading" &&
       phase !== "transcribing"
-    )
+    ) {
       void startRecording();
+    }
   };
   const retryCleanup = () => {
-    if (cleanupError !== undefined) void cancelUpload(cleanupError.operation);
+    if (cleanupError !== undefined) {
+      void cancelUpload(cleanupError.operation);
+    }
   };
 
   const cleanup = useEffectEvent(() => {

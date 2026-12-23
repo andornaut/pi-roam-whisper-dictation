@@ -1,7 +1,9 @@
 // In-memory upload lifecycle and validation, independent of Pi Roam's facet wiring. Audio and transcripts are never
 // written to stores or logs. The endpoint and transcription effect stay at this ownership boundary.
 import { randomUUID } from "node:crypto";
+
 import { invalid, type Static } from "@earendil-works/pi-roam/v1";
+
 import {
   type AppendChunk,
   type BeginUpload,
@@ -11,8 +13,8 @@ import {
 } from "./contract.ts";
 import {
   type PcmFormat,
-  type Transcript,
   transcribePcm,
+  type Transcript,
   type WyomingEndpoint,
 } from "./wyoming.ts";
 
@@ -66,20 +68,22 @@ export class UploadStore {
   private prune(): void {
     const oldest = this.now() - UPLOAD_LIFETIME_MS;
     for (const [id, upload] of this.uploads) {
-      if (upload.active === undefined && upload.created < oldest)
+      if (upload.active === undefined && upload.created < oldest) {
         this.uploads.delete(id);
+      }
     }
   }
 
   private get(id: string): Upload {
     const upload = this.uploads.get(id);
-    if (upload === undefined)
+    if (upload === undefined) {
       throw invalid("args", "whisper-dictation: unknown or expired upload");
+    }
     return upload;
   }
 
   begin(
-    { rate, width, channels, bytes }: Static<typeof BeginUpload>,
+    { bytes, channels, rate, width }: Static<typeof BeginUpload>,
     endpoint: WyomingEndpoint,
   ): {
     upload: string;
@@ -116,18 +120,20 @@ export class UploadStore {
     return { upload: id };
   }
 
-  append({ upload: id, offset, audio }: Static<typeof AppendChunk>): null {
+  append({ audio, offset, upload: id }: Static<typeof AppendChunk>): null {
     const upload = this.get(id);
-    if (upload.active !== undefined)
+    if (upload.active !== undefined) {
       throw invalid(
         "args",
         "whisper-dictation: this upload is already transcribing",
       );
-    if (offset !== upload.received)
+    }
+    if (offset !== upload.received) {
       throw invalid(
         "args",
         "whisper-dictation: PCM chunks must arrive in order",
       );
+    }
     const decoded = decodeChunk(audio);
     if (
       upload.received + decoded.length > upload.bytes ||
@@ -148,13 +154,15 @@ export class UploadStore {
     external?: AbortSignal,
   ): Promise<Transcript> {
     const upload = this.get(id);
-    if (upload.active !== undefined)
+    if (upload.active !== undefined) {
       throw invalid(
         "args",
         "whisper-dictation: this upload is already transcribing",
       );
-    if (upload.received !== upload.bytes)
+    }
+    if (upload.received !== upload.bytes) {
       throw invalid("args", "whisper-dictation: the recording is incomplete");
+    }
     const active = new AbortController();
     upload.active = active;
     const signals = [
@@ -173,13 +181,17 @@ export class UploadStore {
         signal,
       );
     } finally {
-      if (this.uploads.get(id) === upload) this.uploads.delete(id);
+      if (this.uploads.get(id) === upload) {
+        this.uploads.delete(id);
+      }
     }
   }
 
   cancel({ upload: id }: Static<typeof UploadId>): null {
     const upload = this.uploads.get(id);
-    if (upload === undefined) return null;
+    if (upload === undefined) {
+      return null;
+    }
     upload.active?.abort(new Error("Dictation was cancelled"));
     this.uploads.delete(id);
     return null;

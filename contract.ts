@@ -1,6 +1,7 @@
 // The Whisper dictation kind: chunked PCM uploads and transcription through the server's configured Wyoming client.
 // Data only: every facet imports it. Audio never appears in the kind's stored state.
 import { int, method, obj, opt, str, viewer } from "@earendil-works/pi-roam/v1";
+
 import { messages } from "./messages.ts";
 import { whisperDictationPlugin } from "./plugin.ts";
 

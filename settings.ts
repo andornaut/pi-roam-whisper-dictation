@@ -7,6 +7,7 @@ import {
   type Static,
   str,
 } from "@earendil-works/pi-roam/v1";
+
 import { endpointFromEnv, type WyomingEndpoint } from "./endpoint-uri.ts";
 import { whisperDictationPlugin } from "./plugin.ts";
 

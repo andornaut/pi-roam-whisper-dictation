@@ -1,6 +1,7 @@
 // The Pi-wide settings row on page stand-ins: owner-only visibility, live revocation, validation and one atomic save.
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
+
 import {
   allow,
   BACKGROUND_CONTEXT as context,
@@ -20,6 +21,7 @@ import { PiSettings, useMe, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { ThingPages } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import type { ReactNode } from "react";
+
 import { WhisperKind } from "../contract.ts";
 import { whisperDictationPlugin } from "../plugin.ts";
 import {

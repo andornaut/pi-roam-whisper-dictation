@@ -1,6 +1,7 @@
 // The dictation button on page stand-ins: microphone start/stop, PCM upload, transcript insertion, and cancellation.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
+
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import {
@@ -9,6 +10,7 @@ import {
   standIn,
 } from "@earendil-works/pi-roam/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
+
 import { WhisperKind } from "../contract.ts";
 import dictationWeb, { Dictate } from "../web.tsx";
 
@@ -76,11 +78,16 @@ class FakeMediaRecorder {
       });
       this.emit("stop", {});
     };
-    if (FakeMediaRecorder.deferStop) FakeMediaRecorder.releaseStops.push(emit);
-    else emit();
+    if (FakeMediaRecorder.deferStop) {
+      FakeMediaRecorder.releaseStops.push(emit);
+    } else {
+      emit();
+    }
   }
   emit(type: string, event: unknown) {
-    for (const listener of this.listeners.get(type) ?? []) listener(event);
+    for (const listener of this.listeners.get(type) ?? []) {
+      listener(event);
+    }
   }
 }
 
@@ -194,12 +201,17 @@ beforeEach(async () => {
             if (deferCancel) {
               return new Promise<null>((resolve, reject) => {
                 releaseCancels.push((error?: Error) => {
-                  if (error === undefined) resolve(null);
-                  else reject(error);
+                  if (error === undefined) {
+                    resolve(null);
+                  } else {
+                    reject(error);
+                  }
                 });
               });
             }
-            if (failCancel) throw new Error("cancel failed");
+            if (failCancel) {
+              throw new Error("cancel failed");
+            }
             return null;
           },
         })),
@@ -225,7 +237,9 @@ beforeEach(async () => {
     value: {
       getUserMedia: () => {
         permissionCalls += 1;
-        if (!deferMicrophone) return Promise.resolve(microphoneStream());
+        if (!deferMicrophone) {
+          return Promise.resolve(microphoneStream());
+        }
         return new Promise<MediaStream>((resolve) => {
           releaseMicrophone = () => resolve(microphoneStream());
         });
@@ -251,13 +265,16 @@ afterEach(() => {
     AudioContext: oldAudioContext,
     OfflineAudioContext: oldOfflineContext,
   });
-  if (oldMediaDevices)
+  if (oldMediaDevices) {
     Object.defineProperty(navigator, "mediaDevices", oldMediaDevices);
-  else delete (navigator as unknown as { mediaDevices?: unknown }).mediaDevices;
-  if (oldSecureContext)
+  } else {
+    delete (navigator as unknown as { mediaDevices?: unknown }).mediaDevices;
+  }
+  if (oldSecureContext) {
     Object.defineProperty(window, "isSecureContext", oldSecureContext);
-  else
+  } else {
     delete (window as unknown as { isSecureContext?: boolean }).isSecureContext;
+  }
 });
 
 async function startDictation() {
