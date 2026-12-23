@@ -1,4 +1,4 @@
-// The Pi owner's Whisper settings row and editor. Non-owners never hold the settings object.
+// The Pi owner's Whisper settings part. Non-owners never hold the settings object.
 import { MicIcon } from "@earendil-works/elanor-icons-react/mic";
 import { Button, Stack } from "@earendil-works/elanor-react";
 import type { KeptFrom } from "@earendil-works/pi-roam/v1";
@@ -8,14 +8,13 @@ import {
   InputRow,
   RowList,
   RowNote,
-  RowSheet,
   useAction,
   useHeld,
   useMe,
   useMessages,
   ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { messages } from "./messages.ts";
 import {
   endpointFromSettings,
@@ -31,7 +30,7 @@ type WhisperSettingsRowProps = {
   readonly kept?: KeptFrom | null;
 };
 
-/** The owner's Whisper row, read only when its host or kept file requires that. */
+/** The owner's inline editor, or a static value row when its host or kept file is read only. */
 export function WhisperSettingsRow({
   readOnly = false,
   kept = null,
@@ -40,46 +39,32 @@ export function WhisperSettingsRow({
   const me = useMe();
   const owner = me?.kind === "person" && me.owner;
   const hold = useHeld(WhisperSettings, owner ? {} : undefined, SETTINGS_READ);
-  const [opening, setOpening] = useState(false);
   const editable = !readOnly && kept === null;
-  useEffect(() => {
-    if (!editable) setOpening(false);
-  }, [editable]);
   if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
   if (hold.kind !== "ready") return null;
+  if (editable) return <SettingsForm held={hold.held} />;
   return (
-    <>
-      <ValueRow
-        data={{ "data-whisper-settings-row": "" }}
-        Icon={MicIcon}
-        label={t("settingsTitle")}
-        description={t("settingsDescription")}
-        value={hold.held.data.current.uri}
-        onChoose={editable ? () => setOpening(true) : undefined}
-      />
-      {opening && editable ? (
-        <SettingsSheet held={hold.held} onClose={() => setOpening(false)} />
-      ) : null}
-    </>
+    <ValueRow
+      data={{ "data-whisper-settings-row": "" }}
+      Icon={MicIcon}
+      label={t("settingsTitle")}
+      description={t("settingsDescription")}
+      value={hold.held.data.current.uri}
+    />
   );
 }
 
 /** One draft saved together, so the server never applies a partial endpoint by accident. */
-function SettingsSheet({
-  held,
-  onClose,
-}: {
-  readonly held: SettingsHeld;
-  readonly onClose: () => void;
-}) {
+function SettingsForm({ held }: { readonly held: SettingsHeld }) {
   const { t } = useMessages(messages);
   const action = useAction(held);
   const [uri, setUri] = useState(held.data.current.uri);
   const [model, setModel] = useState(held.data.current.model);
   const [language, setLanguage] = useState(held.data.current.language);
   const [problem, setProblem] = useState<string>();
+  const [saved, setSaved] = useState(false);
 
-  const save = async (close: () => void) => {
+  const save = async () => {
     if (action.pending) return;
     const next: SettingsValue = {
       uri: uri.trim(),
@@ -89,79 +74,78 @@ function SettingsSheet({
     try {
       endpointFromSettings(next);
     } catch (cause) {
+      setSaved(false);
       setProblem(errorText(cause));
       return;
     }
     setProblem(undefined);
+    setSaved(false);
     const result = await action.run((ctx) => held.plain.configure(next, ctx));
-    if (result.kind === "done") close();
+    if (result.kind === "done") {
+      setUri(next.uri);
+      setModel(next.model);
+      setLanguage(next.language);
+      setSaved(true);
+    }
+  };
+
+  const submit = () => void save();
+  const edit = (set: (value: string) => void) => (value: string) => {
+    set(value);
+    setProblem(undefined);
+    setSaved(false);
   };
 
   return (
-    <RowSheet
-      data={{ "data-whisper-settings-sheet": "" }}
-      Icon={MicIcon}
-      line={held.data.current.uri}
-      onClose={onClose}
-      title={t("settingsTitle")}
+    <Stack
+      align="stretch"
+      aria-label={t("settingsTitle")}
+      data-whisper-settings-form=""
+      gap="medium"
     >
-      {({ close }) => {
-        const submit = () => void save(close);
-        return (
-          <Stack align="stretch" gap="medium">
-            <RowNote>{t("settingsHelp")}</RowNote>
-            <RowList>
-              <InputRow
-                autoFocus
-                data={{ "data-whisper-settings-uri": "" }}
-                label={t("serverUrl")}
-                onChange={(value) => {
-                  setUri(value);
-                  setProblem(undefined);
-                }}
-                onSubmit={submit}
-                placeholder="tcp://127.0.0.1:10300"
-                value={uri}
-              />
-              <InputRow
-                data={{ "data-whisper-settings-model": "" }}
-                description={t("modelHint")}
-                label={t("model")}
-                onChange={(value) => {
-                  setModel(value);
-                  setProblem(undefined);
-                }}
-                onSubmit={submit}
-                placeholder="auto"
-                value={model}
-              />
-              <InputRow
-                data={{ "data-whisper-settings-language": "" }}
-                description={t("languageHint")}
-                label={t("language")}
-                onChange={(value) => {
-                  setLanguage(value);
-                  setProblem(undefined);
-                }}
-                onSubmit={submit}
-                placeholder="en"
-                value={language}
-              />
-            </RowList>
-            <ErrorLine text={problem ?? action.error} />
-            <Stack align="end">
-              <Button
-                data-whisper-settings-save=""
-                pending={action.pending}
-                onClick={submit}
-              >
-                {t("saveSettings")}
-              </Button>
-            </Stack>
-          </Stack>
-        );
-      }}
-    </RowSheet>
+      <RowNote>{t("settingsHelp")}</RowNote>
+      <RowList>
+        <InputRow
+          data={{ "data-whisper-settings-uri": "" }}
+          label={t("serverUrl")}
+          onChange={edit(setUri)}
+          onSubmit={submit}
+          placeholder="tcp://127.0.0.1:10300"
+          value={uri}
+        />
+        <InputRow
+          data={{ "data-whisper-settings-model": "" }}
+          description={t("modelHint")}
+          label={t("model")}
+          onChange={edit(setModel)}
+          onSubmit={submit}
+          placeholder="auto"
+          value={model}
+        />
+        <InputRow
+          data={{ "data-whisper-settings-language": "" }}
+          description={t("languageHint")}
+          label={t("language")}
+          onChange={edit(setLanguage)}
+          onSubmit={submit}
+          placeholder="en"
+          value={language}
+        />
+      </RowList>
+      <ErrorLine text={problem ?? action.error} />
+      {saved ? (
+        <output data-whisper-settings-saved="">{t("settingsSaved")}</output>
+      ) : null}
+      <Stack align="end">
+        <Button
+          data-whisper-settings-save=""
+          pending={action.pending}
+          onClick={submit}
+        >
+          {t("saveSettings")}
+        </Button>
+      </Stack>
+    </Stack>
   );
 }
 

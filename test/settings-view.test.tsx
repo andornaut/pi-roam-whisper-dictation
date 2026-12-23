@@ -149,40 +149,32 @@ it("registers Settings only through thingPage, not This Pi", () => {
   );
 });
 
-it("keeps the settings row and editor away from a non-owner", async () => {
+it("keeps the settings form away from a non-owner", async () => {
   await open(false);
   await page!.screen.findByText("Anna:false");
-  assert.equal(page!.screen.queryByText("Whisper dictation settings"), null);
+  assert.equal(page!.screen.queryByLabelText("Server URL"), null);
   assert.equal(page!.screen.queryByText(initial.uri), null);
   assert.deepEqual(page!.errors, []);
 });
 
-it("shows the row to an owner and closes it when ownership is revoked", async () => {
+it("removes the inline editor when ownership is revoked and restores it on a grant", async () => {
   await open(true);
-  await page!.screen.findByText("Anna:true");
-  await page!.screen.findByText(initial.uri);
-  page!.behavior.setPiPeople([person(false)]);
-  await page!.screen.findByText("Anna:false");
-  await waitFor(() =>
-    assert.equal(page!.screen.queryByText(initial.uri), null),
-  );
-
-  page!.behavior.setPiPeople([person(true)]);
-  await page!.screen.findByText("Anna:true");
-  await page!.user.click(await page!.screen.findByText(initial.uri));
-  await page!.screen.findByLabelText("Server URL");
+  const uri = await page!.screen.findByLabelText("Server URL");
+  assert.equal((uri as HTMLInputElement).value, initial.uri);
   page!.behavior.setPiPeople([person(false)]);
   await page!.screen.findByText("Anna:false");
   await waitFor(() =>
     assert.equal(page!.screen.queryByLabelText("Server URL"), null),
   );
-  assert.equal(page!.screen.queryByText(initial.uri), null);
+
+  page!.behavior.setPiPeople([person(true)]);
+  await page!.screen.findByText("Anna:true");
+  await page!.screen.findByLabelText("Server URL");
   assert.deepEqual(page!.errors, []);
 });
 
-it("rejects an invalid endpoint and saves URI, model and language together", async () => {
+it("rejects an invalid endpoint and saves URI, model and language together inline", async () => {
   await open(true);
-  await page!.user.click(await page!.screen.findByText(initial.uri));
   const uri = await page!.screen.findByLabelText("Server URL");
   const model = page!.screen.getByLabelText(/^Model/);
   const language = page!.screen.getByLabelText(/^Language/);
@@ -216,9 +208,7 @@ it("rejects an invalid endpoint and saves URI, model and language together", asy
   await page!.user.click(
     page!.screen.getByRole("button", { name: "Save settings" }),
   );
-  await waitFor(() =>
-    assert.equal(page!.screen.queryByLabelText("Server URL"), null),
-  );
+  await page!.screen.findByText("Settings saved");
   assert.deepEqual(current.value, next);
   assert.deepEqual(
     page!.log.calls
@@ -226,7 +216,19 @@ it("rejects an invalid endpoint and saves URI, model and language together", asy
       .map((call) => call.args),
     [next],
   );
-  await page!.screen.findByText(next.uri);
+  assert.equal((uri as HTMLInputElement).value, next.uri);
+  assert.equal((model as HTMLInputElement).value, next.model);
+  assert.equal((language as HTMLInputElement).value, next.language);
+  assert.notEqual(page!.screen.queryByLabelText("Server URL"), null);
+  assert.deepEqual(page!.errors, []);
+});
+
+it("shows the editor inline without an intermediate row or sheet", async () => {
+  await open(true);
+  await page!.screen.findByLabelText("Server URL");
+  assert.equal(document.querySelector("[data-whisper-settings-row]"), null);
+  assert.equal(document.querySelector("[data-whisper-settings-sheet]"), null);
+  assert.notEqual(document.querySelector("[data-whisper-settings-form]"), null);
   assert.deepEqual(page!.errors, []);
 });
 

@@ -27,5 +27,6 @@ export const messages = whisperDictationPlugin.messages({
     language: "Language",
     languageHint: "Empty uses the server's default",
     saveSettings: "Save settings",
+    settingsSaved: "Settings saved",
   },
 });
