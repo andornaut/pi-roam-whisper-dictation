@@ -16,9 +16,9 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 
 import { WhisperKind } from "./contract.ts";
+import { WhisperSettingsRow } from "./dictation-settings.tsx";
 import { messages } from "./messages.ts";
 import { whisperDictationPlugin } from "./plugin.ts";
-import { WhisperSettingsRow } from "./dictation-settings.tsx";
 import { useDictation } from "./use-dictation.ts";
 
 export default defineFacet((_host, self) => {

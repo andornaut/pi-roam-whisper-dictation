@@ -23,13 +23,13 @@ import { waitFor } from "@testing-library/dom";
 import type { ReactNode } from "react";
 
 import { WhisperKind } from "../contract.ts";
+import { WhisperSettingsRow } from "../dictation-settings.tsx";
 import { whisperDictationPlugin } from "../plugin.ts";
 import {
   endpointFromSettings,
   type SettingsValue,
   WhisperSettings,
 } from "../settings.ts";
-import { WhisperSettingsRow } from "../dictation-settings.tsx";
 import dictationWeb from "../web.tsx";
 
 const pi = ids.workspace("pi");
