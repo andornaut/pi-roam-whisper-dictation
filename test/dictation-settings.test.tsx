@@ -29,7 +29,7 @@ import {
   type SettingsValue,
   WhisperSettings,
 } from "../settings.ts";
-import { WhisperSettingsRow } from "../settings-view.tsx";
+import { WhisperSettingsRow } from "../dictation-settings.tsx";
 import dictationWeb from "../web.tsx";
 
 const pi = ids.workspace("pi");

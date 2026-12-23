@@ -18,7 +18,7 @@ import {
 import { WhisperKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { whisperDictationPlugin } from "./plugin.ts";
-import { WhisperSettingsRow } from "./settings-view.tsx";
+import { WhisperSettingsRow } from "./dictation-settings.tsx";
 import { useDictation } from "./use-dictation.ts";
 
 export default defineFacet((_host, self) => {
