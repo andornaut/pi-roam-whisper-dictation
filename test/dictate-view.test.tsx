@@ -483,9 +483,13 @@ it("ignores a late cancellation failure after cleanup succeeded", async () => {
     assert.equal(calls.filter((call) => call.method === "cancel").length, 2),
   );
   releaseCancels[1]!();
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await new Promise((resolve) => {
+    setTimeout(resolve, 20);
+  });
   releaseCancels[0]!(new Error("late cancel failed"));
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await new Promise((resolve) => {
+    setTimeout(resolve, 20);
+  });
   assert.equal(page.screen.queryByText(/Could not cancel upload/), null);
   assert.equal(
     page.screen.queryByRole("button", { name: "Retry upload cleanup" }),
@@ -617,7 +621,9 @@ it("ignores a stale append completion", async () => {
   );
   await page.screen.findByText("Uploading · 0%");
   releaseAppends.shift()!();
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await new Promise((resolve) => {
+    setTimeout(resolve, 20);
+  });
   assert.equal(page.screen.queryByText("Uploading · 100%"), null);
   await page.user.click(
     await page.screen.findByRole("button", { name: "Cancel dictation" }),

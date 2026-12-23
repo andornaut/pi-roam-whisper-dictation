@@ -167,7 +167,8 @@ export class EventReader {
           resolve();
         };
         if (signal.aborted) {
-          return abort();
+          abort();
+          return;
         }
         signal.addEventListener("abort", abort, { once: true });
       });
@@ -179,9 +180,12 @@ export class EventReader {
       throw new Error("Wyoming socket is closed");
     }
     await new Promise<void>((resolve, reject) => {
-      const abort = () => reject(abortReason(signal));
+      const abort = () => {
+        reject(abortReason(signal));
+      };
       if (signal.aborted) {
-        return abort();
+        abort();
+        return;
       }
       signal.addEventListener("abort", abort, { once: true });
       this.socket.write(bytes, (error) => {

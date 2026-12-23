@@ -44,8 +44,9 @@ let page: PageStandIns | undefined;
 let current: StandInValue<SettingsValue>;
 
 afterEach(async () => {
-  await page?.close(context);
+  const closing = page;
   page = undefined;
+  await closing?.close(context);
 });
 
 async function open(owner: boolean, row: ReactNode = <WhisperSettingsRow />) {

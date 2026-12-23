@@ -125,13 +125,13 @@ export function Dictate({ focus, insert, where }: ComposerButtonProps) {
         </IconButton>
       )}
       {status !== undefined && status !== "" && (
-        <span
-          role={phase === "error" ? "alert" : "status"}
+        <output
+          role={phase === "error" ? "alert" : undefined}
           aria-live="polite"
           style={{ fontSize: "0.75rem", opacity: 0.8 }}
         >
           {status}
-        </span>
+        </output>
       )}
       {cleanupError !== undefined && (
         <span

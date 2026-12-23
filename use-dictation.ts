@@ -162,7 +162,8 @@ export function useDictation({ focus, insert, where }: DictationOptions) {
     } catch (cause) {
       result = { kind: "failed", error: errorText(cause) };
     }
-    // A finish or another cancellation may already have settled this upload. Its late result must not recreate error state.
+    // A finish or another cancellation may already have settled this upload.
+    // Its late result must not recreate error state.
     if (operation.upload !== owned) {
       clearCleanupError(operation);
       return;
