@@ -23,6 +23,7 @@ Start/stop dictation for Pi Roam using a [Wyoming Faster Whisper](https://github
 - A browser with `navigator.mediaDevices.getUserMedia` and `MediaRecorder`
 - `AudioContext` and `OfflineAudioContext`, including WebKit fallbacks
 - Microphone permission in a secure browser context, normally HTTPS or localhost
+- Node.js `26.15.1` or later for development
 
 Recording and decoding support varies by browser and codec. The plugin reports an error if the recorded container cannot be decoded.
 
@@ -35,17 +36,6 @@ pi-roam plugin install git:github.com/andornaut/pi-roam-whisper-dictation
 ```
 
 Restart Pi Roam if the Plugins page requests it. A foreground server started with `pi-roam server` must be restarted by its operator.
-
-For development, Node.js `26.15.1` or later is required.
-
-## Usage
-
-1. Start your Wyoming Faster Whisper server.
-2. Open a Pi Roam composer and press **Dictate with Whisper**.
-3. Speak, then press **Stop and transcribe**. Press **Cancel dictation** at any point to discard the recording.
-4. Review and edit the inserted transcript, then send it yourself.
-
-The plugin inserts only the final transcript. It does not show live partial text or synthesize spoken responses.
 
 ## Configuration
 
@@ -85,6 +75,15 @@ With this initial configuration:
 - The final transcript is inserted at the caret for review and editing. It is never sent automatically.
 - Pi Roam `^1.11.0` and a secure browser context, normally HTTPS or localhost, are required. Wyoming TCP is not encrypted, so use loopback or a trusted private network.
 
+## Usage
+
+1. Start your Wyoming Faster Whisper server.
+2. Open a Pi Roam composer and press **Dictate with Whisper**.
+3. Speak, then press **Stop and transcribe**. Press **Cancel dictation** at any point to discard the recording.
+4. Review and edit the inserted transcript, then send it yourself.
+
+The plugin inserts only the final transcript. It does not show live partial text or synthesize spoken responses.
+
 ## Privacy and safety
 
 Audio follows this path:
@@ -111,16 +110,16 @@ The microphone is stopped on success, failure, cancellation and component unmoun
 
 ## Developing
 
-Requires Node.js 26.15.1, Make, Bash, Git, GNU coreutils/findutils and Docker.
+Requires Node.js `26.15.1` or later, Make, Bash, Git, GNU coreutils/findutils and Docker. CI uses Docker `29.10.2`. Container checks follow the [container check contract](./docs/container-checks.md).
 
 ```bash
-make check
-make lint
-make test
-make build
+make check  # Static checks, all tests, markdownlint, ShellCheck and package dry run
+make lint   # Static checks, markdownlint and ShellCheck
+make test   # Unit and browser tests
+make build  # Package dry run
 ```
 
-For host-side checks:
+For host-side checks without containers:
 
 ```bash
 npm install --ignore-scripts
