@@ -1,7 +1,7 @@
 {
-	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-	"name": "andornaut.whisper-dictation",
-	"version": "0.1.0",
-	"title": "Whisper dictation",
-	"description": "Start/stop dictation in the Pi Roam composer using a Wyoming Faster Whisper server, loopback by default. Recordings are converted to 16 kHz mono PCM and inserted as editable text for review before sending."
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "andornaut.whisper-dictation",
+  "version": "0.1.0",
+  "title": "Whisper dictation",
+  "description": "Start/stop dictation in the Pi Roam composer using a Wyoming Faster Whisper server, loopback by default. Recordings are converted to 16 kHz mono PCM and inserted as editable text for review before sending."
 }

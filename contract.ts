@@ -16,17 +16,17 @@ const Offset = int({ min: 0, max: MAX_AUDIO_BYTES });
 
 /** A new recording's PCM format and exact byte length. */
 export const BeginUpload = obj({
-	rate: int({ min: 1, max: 384_000 }),
-	width: int({ min: 1, max: 4 }),
-	channels: int({ min: 1, max: 2 }),
-	bytes: int({ min: 1, max: MAX_AUDIO_BYTES }),
+  rate: int({ min: 1, max: 384_000 }),
+  width: int({ min: 1, max: 4 }),
+  channels: int({ min: 1, max: 2 }),
+  bytes: int({ min: 1, max: MAX_AUDIO_BYTES }),
 });
 
 /** One ordered base64 PCM chunk. */
 export const AppendChunk = obj({
-	upload: Upload,
-	offset: Offset,
-	audio: str({ min: 4, max: MAX_CHUNK_TEXT }),
+  upload: Upload,
+  offset: Offset,
+  audio: str({ min: 4, max: MAX_CHUNK_TEXT }),
 });
 
 /** A completed upload to transcribe, or one to abandon. */
@@ -40,20 +40,20 @@ export const Transcript = obj({ text: str(), language: opt(str()) });
  * transcribes them. `cancel` abandons an upload, including one whose transcription is running.
  */
 export const WhisperKind = whisperDictationPlugin.thing("service", {
-	version: 1,
-	methods: {
-		begin: method(BeginUpload, obj({ upload: Upload })),
-		append: method(AppendChunk),
-		finish: method(UploadId, Transcript),
-		cancel: method(UploadId),
-	},
-	ticks: {
-		use: {
-			label: messages.message("tickUse"),
-			gives: ["begin", "append", "finish", "cancel"],
-			atLeast: viewer,
-		},
-	},
-	input: obj({}),
-	seed: { name: "Whisper dictation", input: {} },
+  version: 1,
+  methods: {
+    begin: method(BeginUpload, obj({ upload: Upload })),
+    append: method(AppendChunk),
+    finish: method(UploadId, Transcript),
+    cancel: method(UploadId),
+  },
+  ticks: {
+    use: {
+      label: messages.message("tickUse"),
+      gives: ["begin", "append", "finish", "cancel"],
+      atLeast: viewer,
+    },
+  },
+  input: obj({}),
+  seed: { name: "Whisper dictation", input: {} },
 });

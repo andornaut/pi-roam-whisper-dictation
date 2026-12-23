@@ -51,11 +51,11 @@ The plugin inserts only the final transcript. It does not show live partial text
 
 The Pi Roam server reads these environment variables when the plugin loads. Change them in the server's environment and restart Pi Roam. Page users cannot change the endpoint. The default loopback address refers to the Pi Roam server machine, not the browser machine.
 
-Variable | Default | Purpose
---- | --- | ---
-`PI_ROAM_WHISPER_URI` | `tcp://127.0.0.1:10300` | Wyoming endpoint in the form `tcp://host[:port][/]`. The port defaults to `10300`. One trailing `/` is accepted. Credentials, query strings and fragments are refused
-`PI_ROAM_WHISPER_MODEL` | `auto` | Model name sent in the `transcribe` event, from 1 to 200 characters
-`PI_ROAM_WHISPER_LANGUAGE` | `en` | Language sent in the `transcribe` event, at most 35 characters. Set it to an empty string to omit the field and use the server's default
+| Variable                   | Default                 | Purpose                                                                                                                                                               |
+| -------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PI_ROAM_WHISPER_URI`      | `tcp://127.0.0.1:10300` | Wyoming endpoint in the form `tcp://host[:port][/]`. The port defaults to `10300`. One trailing `/` is accepted. Credentials, query strings and fragments are refused |
+| `PI_ROAM_WHISPER_MODEL`    | `auto`                  | Model name sent in the `transcribe` event, from 1 to 200 characters                                                                                                   |
+| `PI_ROAM_WHISPER_LANGUAGE` | `en`                    | Language sent in the `transcribe` event, at most 35 characters. Set it to an empty string to omit the field and use the server's default                              |
 
 The client sends Wyoming protocol version `1.12.0` and accepts final and streaming transcript events.
 
@@ -119,6 +119,7 @@ For host-side checks:
 
 ```bash
 npm install --ignore-scripts
+npx husky
 npm run format
 npm run check
 npm test
