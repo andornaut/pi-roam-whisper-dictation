@@ -20,7 +20,7 @@ export const messages = whisperDictationPlugin.messages({
     settingsTitle: "Whisper dictation settings",
     settingsDescription: "Wyoming server",
     settingsHelp:
-      "Applies when a new upload begins. Wyoming TCP is unencrypted; use loopback or a trusted private network.",
+      "Wyoming TCP is unencrypted; use loopback or a trusted private network.",
     serverUrl: "Server URL",
     model: "Model",
     modelHint: "Model name sent in the transcribe event",
