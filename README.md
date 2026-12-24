@@ -53,7 +53,7 @@ The first settings document is seeded from these environment variables. Once set
 
 The same validation applies to environment defaults and settings-page input. The client sends Wyoming protocol version `1.12.0` and accepts final and streaming transcript events. Only the final transcript is inserted.
 
-### Example: initial service configuration
+### Example configuration
 
 This sanitized drop-in shows complete initial values. Live partial transcripts and automatic sending are not enabled.
 
