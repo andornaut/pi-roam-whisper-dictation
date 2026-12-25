@@ -41,11 +41,11 @@ This is a Pi Roam plugin. `pi install` does not load it into the `pi` CLI.
 
 ## Configuration
 
-Pi owners manage one Pi-wide Wyoming endpoint, model and language in the central **Plugin Settings** app, in the Whisper dictation thing's **Settings**. This is administrative configuration, not a per-person preference, because it controls where microphone audio is sent. Viewers can keep dictating but cannot read or change these settings.
+Pi owners manage one Pi-wide Wyoming endpoint, model and language in the central **Plugin settings** app, in the Whisper dictation thing's **Settings**. This is administrative configuration, not a per-person preference, because it controls where microphone audio is sent. Viewers can keep dictating but cannot read or change these settings.
 
 Saved changes apply when a new upload begins, without restarting Pi Roam. Each upload keeps the endpoint, model and language captured at its `begin`, so a settings change cannot redirect an upload already in progress.
 
-The first settings document is seeded from these environment variables. Once settings exist, later environment changes do not override them. Use **Plugin Settings** for subsequent changes. The default loopback address refers to the Pi Roam server machine, not the browser machine.
+The first settings document is seeded from these environment variables. Once settings exist, later environment changes do not override them. Use **Plugin settings** for subsequent changes. The default loopback address refers to the Pi Roam server machine, not the browser machine.
 
 | Variable                   | Initial value           | Purpose                                                                                                                                                                       |
 | -------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
