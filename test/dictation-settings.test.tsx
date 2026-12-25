@@ -1,4 +1,5 @@
-// The Pi-wide settings row on page stand-ins: owner-only visibility, live revocation, validation and one atomic save.
+// The Pi-wide settings row on page stand-ins: owner-only visibility, live revocation, validation
+// and atomic blur writes.
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 
@@ -19,7 +20,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing/page";
 import { PiSettings, useMe, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { ThingPages } from "@earendil-works/pi-roam/v1/web/kit";
-import { waitFor } from "@testing-library/dom";
+import { fireEvent, waitFor } from "@testing-library/dom";
 import type { ReactNode } from "react";
 
 import { WhisperKind } from "../contract.ts";
@@ -50,7 +51,13 @@ afterEach(async () => {
   await closing?.close(context);
 });
 
-async function open(owner: boolean, row: ReactNode = <WhisperSettingsRow />) {
+type ConfigureOverride = (change: SettingsValue) => Promise<SettingsValue>;
+
+async function open(
+  owner: boolean,
+  row: ReactNode = <WhisperSettingsRow />,
+  configureOverride?: ConfigureOverride,
+) {
   current = standInValue<SettingsValue>(initial);
   const value = current;
   const settings: StandIn = {
@@ -68,8 +75,12 @@ async function open(owner: boolean, row: ReactNode = <WhisperSettingsRow />) {
             });
             const next = { ...value.value, ...change };
             endpointFromSettings(next);
-            value.set(next);
-            return next;
+            const saved = configureOverride
+              ? await configureOverride(next)
+              : next;
+            endpointFromSettings(saved);
+            value.set(saved);
+            return saved;
           },
         }),
         {
@@ -104,6 +115,32 @@ async function open(owner: boolean, row: ReactNode = <WhisperSettingsRow />) {
       {row}
       <RegistryProbe />
     </>,
+  );
+}
+
+async function openEditor(configureOverride?: ConfigureOverride) {
+  await open(true, <WhisperSettingsRow />, configureOverride);
+  const uri = (await page!.screen.findByLabelText(
+    "Server URL",
+  )) as HTMLInputElement;
+  const model = page!.screen.getByLabelText("Model") as HTMLInputElement;
+  const language = page!.screen.getByLabelText("Language") as HTMLInputElement;
+  return { language, model, uri };
+}
+
+function configureCalls() {
+  return page!.log.calls.filter((call) => call.method === "configure");
+}
+
+async function assertSaved(expected: SettingsValue, count: number) {
+  await waitFor(() => {
+    assert.deepEqual(current.value, expected);
+    assert.equal(configureCalls().length, count);
+    assert.notEqual(page!.screen.queryByText("Settings saved"), null);
+  });
+  assert.notEqual(
+    document.querySelector("[data-whisper-settings-saved]"),
+    null,
   );
 }
 
@@ -188,90 +225,222 @@ it("removes the inline editor when ownership is revoked and restores it on a gra
   assert.deepEqual(page!.errors, []);
 });
 
-it("rejects an invalid endpoint and saves URI, model and language together inline", async () => {
-  await open(true);
-  const uri = await page!.screen.findByLabelText("Server URL");
-  const model = page!.screen.getByLabelText(/^Model/);
-  const language = page!.screen.getByLabelText(/^Language/);
-  assert.equal((uri as HTMLInputElement).value, initial.uri);
-  assert.equal((model as HTMLInputElement).value, initial.model);
-  assert.equal((language as HTMLInputElement).value, initial.language);
-  await page!.screen.findByText(/Wyoming TCP is unencrypted/);
-
-  await page!.user.clear(uri);
-  await page!.user.type(uri, "https://example.com");
-  await page!.user.click(
-    page!.screen.getByRole("button", { name: "Save settings" }),
-  );
-  await page!.screen.findByText(/must use tcp:/);
-  assert.deepEqual(current.value, initial);
+it("groups the fields, connects their descriptions and has no Save button", async () => {
+  const { language, model, uri } = await openEditor();
+  const group = page!.screen.getByRole("group", { name: "Wyoming server" });
+  assert.equal(group.tagName, "FIELDSET");
+  const labelledBy = group.getAttribute("aria-labelledby");
+  assert.notEqual(labelledBy, null);
   assert.equal(
-    page!.log.calls.filter((call) => call.method === "configure").length,
-    0,
+    document.getElementById(labelledBy!)?.textContent,
+    "Wyoming server",
   );
-
-  const next: SettingsValue = {
-    uri: "tcp://localhost:11000",
-    model: "small",
-    language: "",
-  };
-  await page!.user.clear(uri);
-  await page!.user.type(uri, next.uri);
-  await page!.user.clear(model);
-  await page!.user.type(model, next.model);
-  await page!.user.clear(language);
-  await page!.user.click(
-    page!.screen.getByRole("button", { name: "Save settings" }),
+  for (const input of [uri, model, language]) {
+    assert.equal(group.contains(input), true);
+  }
+  assertDescription(
+    uri,
+    "Wyoming TCP is unencrypted; use loopback or a trusted private network.",
   );
-  await page!.screen.findByText("Settings saved");
-  assert.deepEqual(current.value, next);
-  assert.deepEqual(
-    page!.log.calls
-      .filter((call) => call.method === "configure")
-      .map((call) => call.args),
-    [next],
+  assertDescription(model, "Model name sent in the transcribe event");
+  assertDescription(language, "Empty uses the server's default");
+  assert.equal(document.querySelector("[data-whisper-settings-uri]"), uri);
+  assert.equal(document.querySelector("[data-whisper-settings-model]"), model);
+  assert.equal(
+    document.querySelector("[data-whisper-settings-language]"),
+    language,
   );
-  assert.equal((uri as HTMLInputElement).value, next.uri);
-  assert.equal((model as HTMLInputElement).value, next.model);
-  assert.equal((language as HTMLInputElement).value, next.language);
-  assert.notEqual(page!.screen.queryByLabelText("Server URL"), null);
+  assert.equal(
+    page!.screen.queryByRole("button", { name: "Save settings" }),
+    null,
+  );
+  assert.equal(document.querySelector("[data-whisper-settings-save]"), null);
   assert.deepEqual(page!.errors, []);
 });
 
-it("names form fields instead of environment variables in validation errors", async () => {
-  await open(true);
-  const uri = await page!.screen.findByLabelText("Server URL");
-  const model = page!.screen.getByLabelText(/^Model/);
-  const language = page!.screen.getByLabelText(/^Language/);
-  const save = () =>
-    page!.user.click(
-      page!.screen.getByRole("button", { name: "Save settings" }),
-    );
+function assertDescription(input: HTMLInputElement, text: string) {
+  const description = page!.screen.getByText(text);
+  const describedBy =
+    input.getAttribute("aria-describedby")?.split(/\s+/) ?? [];
+  assert.notEqual(description.id, "");
+  assert.equal(describedBy.includes(description.id), true);
+}
 
+it("commits the complete trimmed triple on each blur", async () => {
+  const { language, model, uri } = await openEditor();
+  const first: SettingsValue = { ...initial, uri: "tcp://localhost:11000" };
   await page!.user.clear(uri);
-  await page!.user.type(uri, "https://example.com");
-  await save();
-  await page!.screen.findByText(/Server URL must use tcp:/);
-  assert.equal(page!.screen.queryByText(/PI_ROAM_WHISPER_/), null);
+  await page!.user.type(uri, ` ${first.uri} `);
+  await page!.user.tab();
+  await assertSaved(first, 1);
+  assert.equal(uri.value, first.uri);
 
-  await page!.user.clear(uri);
-  await page!.user.type(uri, initial.uri);
+  const second: SettingsValue = { ...first, model: "small" };
   await page!.user.clear(model);
-  await save();
-  await page!.screen.findByText("Model must not be empty");
-  assert.equal(page!.screen.queryByText(/PI_ROAM_WHISPER_/), null);
+  await page!.user.type(model, " small ");
+  await page!.user.tab();
+  await assertSaved(second, 2);
+  assert.equal(model.value, second.model);
 
-  await page!.user.type(model, initial.model);
+  const next: SettingsValue = { ...second, language: "" };
   await page!.user.clear(language);
-  await page!.user.type(language, "x".repeat(36));
-  await save();
-  await page!.screen.findByText("Language must be at most 35 characters");
+  await page!.user.tab();
+  await assertSaved(next, 3);
+  assert.deepEqual(
+    configureCalls().map((call) => call.args),
+    [first, second, next],
+  );
+  assert.equal(language.value, "");
+  assert.deepEqual(page!.errors, []);
+});
+
+it("retains Enter without a second write on blur", async () => {
+  const { model } = await openEditor();
+  const next = { ...initial, model: "small" };
+  await page!.user.clear(model);
+  await page!.user.type(model, " small {Enter}");
+  await assertSaved(next, 1);
+  await page!.user.tab();
+  assert.equal(configureCalls().length, 1);
+  assert.deepEqual(configureCalls()[0]?.args, next);
+  assert.deepEqual(page!.errors, []);
+});
+
+it("does not write a focus-only or unchanged trimmed blur", async () => {
+  const { uri } = await openEditor();
+  await page!.user.click(uri);
+  await page!.user.tab();
+  await page!.user.click(uri);
+  await page!.user.type(uri, " ");
+  await page!.user.tab();
+  await waitFor(() => assert.equal(uri.value, initial.uri));
+  assert.equal(configureCalls().length, 0);
+  assert.deepEqual(current.value, initial);
+  assert.equal(page!.screen.queryByText("Settings saved"), null);
+  assert.deepEqual(page!.errors, []);
+});
+
+it("marks only Server URL invalid for an endpoint validation failure", async () => {
+  const { language, model, uri } = await openEditor();
+  await assertValidation(uri, [model, language], "https://example.com", {
+    message: /^Server URL must use tcp:/,
+  });
+});
+
+it("marks only Model invalid when it is empty", async () => {
+  const { language, model, uri } = await openEditor();
+  await assertValidation(model, [uri, language], "", {
+    message: "Model must not be empty",
+  });
+});
+
+it("marks only Language invalid when it is too long", async () => {
+  const { language, model, uri } = await openEditor();
+  await assertValidation(language, [uri, model], "x".repeat(36), {
+    message: "Language must be at most 35 characters",
+  });
+});
+
+async function assertValidation(
+  input: HTMLInputElement,
+  others: HTMLInputElement[],
+  value: string,
+  expected: { readonly message: string | RegExp },
+) {
+  await page!.user.clear(input);
+  if (value !== "") {
+    await page!.user.type(input, value);
+  }
+  await page!.user.tab();
+  await page!.screen.findByText(expected.message);
+  assert.equal(input.getAttribute("aria-invalid"), "true");
+  for (const other of others) {
+    assert.notEqual(other.getAttribute("aria-invalid"), "true");
+  }
   assert.equal(page!.screen.queryByText(/PI_ROAM_WHISPER_/), null);
   assert.deepEqual(current.value, initial);
-  assert.equal(
-    page!.log.calls.filter((call) => call.method === "configure").length,
-    0,
-  );
+  assert.equal(configureCalls().length, 0);
+  assert.deepEqual(page!.errors, []);
+}
+
+it("keeps every input read only and starts no second write while pending", async () => {
+  const answer = Promise.withResolvers<SettingsValue>();
+  const next = { ...initial, uri: "tcp://localhost:11000" };
+  const { language, model, uri } = await openEditor(() => answer.promise);
+  await page!.user.clear(uri);
+  await page!.user.type(uri, next.uri);
+  await page!.user.tab();
+  await waitFor(() => {
+    assert.equal(configureCalls().length, 1);
+    assert.equal(uri.readOnly, true);
+    assert.equal(model.readOnly, true);
+    assert.equal(language.readOnly, true);
+  });
+
+  await page!.user.type(model, "late{Enter}");
+  await page!.user.tab();
+  assert.equal(model.value, initial.model);
+  assert.equal(configureCalls().length, 1);
+  answer.resolve(next);
+  await assertSaved(next, 1);
+  assert.equal(uri.readOnly, false);
+  assert.equal(model.readOnly, false);
+  assert.equal(language.readOnly, false);
+  assert.deepEqual(page!.errors, []);
+});
+
+it("keeps a failed draft for retry", async () => {
+  const attempts: SettingsValue[] = [];
+  const next = { ...initial, model: "small" };
+  const { model } = await openEditor(async (change) => {
+    attempts.push(change);
+    if (attempts.length === 1) {
+      throw new Error("refused");
+    }
+    return change;
+  });
+  await page!.user.clear(model);
+  await page!.user.type(model, "small{Enter}");
+  await page!.screen.findByText(/refused/);
+  await waitFor(() => assert.equal(model.readOnly, false));
+  assert.equal(model.value, "small");
+  assert.deepEqual(current.value, initial);
+  assert.equal(page!.screen.queryByText("Settings saved"), null);
+
+  await page!.user.type(model, "{Enter}");
+  await assertSaved(next, 2);
+  assert.deepEqual(attempts, [next, next]);
+  assert.equal(model.value, "small");
+  assert.deepEqual(page!.errors, []);
+});
+
+it("does not let a stale success overwrite a newer draft or show saved", async () => {
+  const first = Promise.withResolvers<SettingsValue>();
+  const attempts: SettingsValue[] = [];
+  const { model } = await openEditor((change) => {
+    attempts.push(change);
+    return attempts.length === 1 ? first.promise : Promise.resolve(change);
+  });
+  const stale = { ...initial, model: "first" };
+  await page!.user.clear(model);
+  await page!.user.type(model, "first");
+  await page!.user.tab();
+  await waitFor(() => assert.equal(model.readOnly, true));
+
+  // Represent an edit queued before the pending read-only state rendered.
+  fireEvent.change(model, { target: { value: "newer" } });
+  await waitFor(() => assert.equal(model.value, "newer"));
+  first.resolve(stale);
+  await waitFor(() => assert.equal(model.readOnly, false));
+  assert.equal(model.value, "newer");
+  assert.deepEqual(current.value, stale);
+  assert.equal(page!.screen.queryByText("Settings saved"), null);
+
+  const newer = { ...initial, model: "newer" };
+  await page!.user.tab();
+  await assertSaved(newer, 2);
+  assert.deepEqual(attempts, [stale, newer]);
+  assert.equal(model.value, "newer");
   assert.deepEqual(page!.errors, []);
 });
 

@@ -1,12 +1,10 @@
 // The Pi owner's Whisper settings part. Non-owners never hold the settings object.
 import { MicIcon } from "@earendil-works/elanor-icons-react/mic";
-import { Button, Stack } from "@earendil-works/elanor-react";
+import { Field, Fieldset, Input, Stack } from "@earendil-works/elanor-react";
 import type { KeptFrom } from "@earendil-works/pi-roam/v1";
 import {
   ErrorLine,
   type Held,
-  InputRow,
-  RowList,
   RowNote,
   useAction,
   useHeld,
@@ -14,7 +12,7 @@ import {
   useMessages,
   ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
+import { type KeyboardEvent, useRef, useState } from "react";
 
 import { messages } from "./messages.ts";
 import {
@@ -67,24 +65,25 @@ export function WhisperSettingsRow({
   );
 }
 
-/** One draft saved together, so the server never applies a partial endpoint by accident. */
+/** One draft written whole on Enter or blur, so the server never applies a partial endpoint. */
 function SettingsForm({ held }: { readonly held: SettingsHeld }) {
   const { t } = useMessages(messages);
   const action = useAction(held);
-  const [uri, setUri] = useState(held.data.current.uri);
-  const [model, setModel] = useState(held.data.current.model);
-  const [language, setLanguage] = useState(held.data.current.language);
+  const [draft, setDraft] = useState<SettingsValue>();
   const [problem, setProblem] = useState<string>();
   const [saved, setSaved] = useState(false);
+  const editVersion = useRef(0);
+  const shown = draft ?? held.data.current;
+  const invalidField = fieldOfProblem(problem);
 
   const save = async () => {
-    if (action.pending) {
+    if (draft === undefined || action.pending) {
       return;
     }
     const next: SettingsValue = {
-      uri: uri.trim(),
-      model: model.trim(),
-      language: language.trim(),
+      uri: draft.uri.trim(),
+      model: draft.model.trim(),
+      language: draft.language.trim(),
     };
     try {
       endpointFromSettings(next);
@@ -93,20 +92,31 @@ function SettingsForm({ held }: { readonly held: SettingsHeld }) {
       setProblem(errorText(cause));
       return;
     }
+    if (sameSettings(next, held.data.current)) {
+      setDraft(undefined);
+      return;
+    }
+    const version = editVersion.current;
     setProblem(undefined);
     setSaved(false);
     const result = await action.run((ctx) => held.plain.configure(next, ctx));
-    if (result.kind === "done") {
-      setUri(next.uri);
-      setModel(next.model);
-      setLanguage(next.language);
+    if (result.kind === "done" && editVersion.current === version) {
+      setDraft(undefined);
       setSaved(true);
     }
   };
 
-  const submit = () => void save();
-  const edit = (set: (value: string) => void) => (value: string) => {
-    set(value);
+  const submit = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+      void save();
+    }
+  };
+  const edit = (field: keyof SettingsValue) => (value: string) => {
+    editVersion.current += 1;
+    setDraft((current) => ({
+      ...(current ?? held.data.current),
+      [field]: value,
+    }));
     setProblem(undefined);
     setSaved(false);
   };
@@ -118,50 +128,82 @@ function SettingsForm({ held }: { readonly held: SettingsHeld }) {
       data-whisper-settings-form=""
       gap="medium"
     >
-      <RowNote>{t("settingsHelp")}</RowNote>
-      <RowList>
-        <InputRow
-          data={{ "data-whisper-settings-uri": "" }}
-          label={t("serverUrl")}
-          onChange={edit(setUri)}
-          onSubmit={submit}
-          placeholder="tcp://127.0.0.1:10300"
-          value={uri}
-        />
-        <InputRow
-          data={{ "data-whisper-settings-model": "" }}
-          description={t("modelHint")}
-          label={t("model")}
-          onChange={edit(setModel)}
-          onSubmit={submit}
-          placeholder="auto"
-          value={model}
-        />
-        <InputRow
-          data={{ "data-whisper-settings-language": "" }}
-          description={t("languageHint")}
-          label={t("language")}
-          onChange={edit(setLanguage)}
-          onSubmit={submit}
-          placeholder="en"
-          value={language}
-        />
-      </RowList>
+      <Fieldset.Root>
+        <Fieldset.Legend>{t("settingsDescription")}</Fieldset.Legend>
+        <Stack align="stretch" gap="medium">
+          <Field.Root invalid={invalidField === "uri"}>
+            <Field.Label>{t("serverUrl")}</Field.Label>
+            <Input
+              autoComplete="off"
+              data-whisper-settings-uri=""
+              onBlur={() => void save()}
+              onKeyDown={submit}
+              onValueChange={edit("uri")}
+              placeholder="tcp://127.0.0.1:10300"
+              readOnly={action.pending}
+              value={shown.uri}
+            />
+            <Field.Description>{t("settingsHelp")}</Field.Description>
+          </Field.Root>
+          <Field.Root invalid={invalidField === "model"}>
+            <Field.Label>{t("model")}</Field.Label>
+            <Input
+              autoComplete="off"
+              data-whisper-settings-model=""
+              onBlur={() => void save()}
+              onKeyDown={submit}
+              onValueChange={edit("model")}
+              placeholder="auto"
+              readOnly={action.pending}
+              value={shown.model}
+            />
+            <Field.Description>{t("modelHint")}</Field.Description>
+          </Field.Root>
+          <Field.Root invalid={invalidField === "language"}>
+            <Field.Label>{t("language")}</Field.Label>
+            <Input
+              autoComplete="off"
+              data-whisper-settings-language=""
+              onBlur={() => void save()}
+              onKeyDown={submit}
+              onValueChange={edit("language")}
+              placeholder="en"
+              readOnly={action.pending}
+              value={shown.language}
+            />
+            <Field.Description>{t("languageHint")}</Field.Description>
+          </Field.Root>
+        </Stack>
+      </Fieldset.Root>
       <ErrorLine text={problem ?? action.error} />
       {saved ? (
         <output data-whisper-settings-saved="">{t("settingsSaved")}</output>
       ) : null}
-      <Stack align="end">
-        <Button
-          data-whisper-settings-save=""
-          pending={action.pending}
-          onClick={submit}
-        >
-          {t("saveSettings")}
-        </Button>
-      </Stack>
     </Stack>
   );
+}
+
+function sameSettings(left: SettingsValue, right: SettingsValue): boolean {
+  return (
+    left.uri === right.uri &&
+    left.model === right.model &&
+    left.language === right.language
+  );
+}
+
+function fieldOfProblem(
+  problem: string | undefined,
+): keyof SettingsValue | undefined {
+  if (problem?.startsWith("Server URL")) {
+    return "uri";
+  }
+  if (problem?.startsWith("Model")) {
+    return "model";
+  }
+  if (problem?.startsWith("Language")) {
+    return "language";
+  }
+  return undefined;
 }
 
 function errorText(error: unknown): string {
