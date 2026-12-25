@@ -3,7 +3,7 @@
 [![Test](https://github.com/andornaut/pi-roam-whisper-dictation/actions/workflows/test.yml/badge.svg?branch=main&event=push)](https://github.com/andornaut/pi-roam-whisper-dictation/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/license/MIT)
 
-Start/stop dictation for Pi Roam using a [Wyoming Faster Whisper](https://github.com/rhasspy/wyoming-faster-whisper) server. Recordings are converted to 16 kHz mono PCM and inserted into the composer as editable text.
+Pi Roam plugin that adds dictation to the composer through a Wyoming Faster Whisper server. Recordings are converted to 16 kHz mono PCM and inserted into the composer as editable text.
 
 [![Dictate button in the Pi Roam composer](./screenshots/composer.png)](./screenshots/composer.png)
 
@@ -29,13 +29,15 @@ Recording and decoding support varies by browser and codec. The plugin reports a
 
 ## Installation
 
-With Pi Roam running, install the plugin from this repository. The command asks for confirmation; noninteractive use requires `--yes`:
+With Pi Roam running, install the plugin. The command asks for confirmation; noninteractive use requires `--yes`:
 
 ```bash
-pi-roam plugin install git:github.com/andornaut/pi-roam-whisper-dictation
+pi-roam plugin install npm:@andornaut/pi-roam-whisper-dictation
 ```
 
 Restart Pi Roam if the Plugins page requests it. A foreground server started with `pi-roam server` must be restarted by its operator.
+
+This is a Pi Roam plugin. `pi install` does not load it into the `pi` CLI.
 
 ## Configuration
 
@@ -110,13 +112,20 @@ The microphone is stopped on success, failure, cancellation and component unmoun
 
 ## Developing
 
-Requires Node.js `26.15.1` or later, Make, Bash, Git, GNU coreutils/findutils and Docker. CI uses Docker `29.10.2`. Container checks follow the [container check contract](./docs/container-checks.md).
+Requires Node.js `26.15.1` or later, GNU Make, Bash, Git, GNU coreutils/findutils, POSIX awk and Docker. CI uses Docker `29.10.2`. Container checks follow the [container check contract](./docs/container-checks.md).
 
 ```bash
 make check  # Static checks, all tests, markdownlint, ShellCheck and package dry run
 make lint   # Static checks, markdownlint and ShellCheck
 make test   # Unit and browser tests
 make build  # Package dry run
+```
+
+To install from a local checkout:
+
+```bash
+npm install --ignore-scripts
+pi-roam plugin install .
 ```
 
 ## License

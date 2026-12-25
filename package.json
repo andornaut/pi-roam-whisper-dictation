@@ -1,8 +1,9 @@
 {
   "name": "@andornaut/pi-roam-whisper-dictation",
   "version": "0.1.0",
-  "description": "Start/stop dictation in the Pi Roam composer using a Wyoming Faster Whisper server, loopback by default.",
+  "description": "Pi Roam plugin that adds dictation to the composer through a Wyoming Faster Whisper server.",
   "license": "MIT",
+  "author": "andornaut",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/andornaut/pi-roam-whisper-dictation.git"
@@ -11,14 +12,21 @@
     "url": "https://github.com/andornaut/pi-roam-whisper-dictation/issues"
   },
   "homepage": "https://github.com/andornaut/pi-roam-whisper-dictation#readme",
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
+    "pi-package",
     "pi-roam",
-    "plugin",
+    "pi-roam-plugin",
     "whisper",
     "dictation",
-    "wyoming",
-    "speech-to-text"
+    "speech-to-text",
+    "wyoming"
   ],
+  "pi": {
+    "image": "https://raw.githubusercontent.com/andornaut/pi-roam-whisper-dictation/main/screenshots/composer.png"
+  },
   "type": "module",
   "exports": {
     "./contract": "./contract.ts"
