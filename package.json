@@ -1,6 +1,6 @@
 {
   "name": "@andornaut/pi-roam-whisper-dictation",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Pi Roam plugin that adds dictation to the composer through a Wyoming Faster Whisper server.",
   "license": "MIT",
   "author": "andornaut",
