@@ -67,15 +67,12 @@ Environment=PI_ROAM_WHISPER_MODEL=auto
 Environment=PI_ROAM_WHISPER_LANGUAGE=en
 ```
 
-These values seed the settings document only when no saved settings exist. After the first load, owners make changes in **Plugin Settings** instead of relying on the environment. The hostname and path are documentation placeholders. The Wyoming server remains responsible for model selection and transcription.
+The hostname and path are documentation placeholders. The Wyoming server remains responsible for model selection and transcription.
 
 With this initial configuration:
 
 - The browser records audio, converts it to 16 kHz signed 16-bit mono PCM and uploads ordered chunks to the Pi Roam server.
 - The Pi Roam server captures the currently configured Wyoming endpoint, model and language when each upload begins, then connects to that endpoint and sends the PCM for transcription when the upload is finished.
-- Owner changes affect new uploads without a restart. An upload already in progress keeps its original settings.
-- The final transcript is inserted at the caret for review and editing. It is never sent automatically.
-- Pi Roam `^1.11.0` and a secure browser context, normally HTTPS or localhost, are required. Wyoming TCP is not encrypted, so use loopback or a trusted private network.
 
 ## Usage
 
