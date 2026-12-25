@@ -39,7 +39,7 @@ Restart Pi Roam if the Plugins page requests it. A foreground server started wit
 
 ## Configuration
 
-Pi owners manage one Pi-wide Wyoming endpoint, model and language in the central **Installation Settings** app, in the Whisper dictation thing's **Settings**. This is administrative configuration, not a per-person preference, because it controls where microphone audio is sent. Viewers can keep dictating but cannot read or change these settings.
+Pi owners manage one Pi-wide Wyoming endpoint, model and language in the central **Plugin Settings** app, in the Whisper dictation thing's **Settings**. This is administrative configuration, not a per-person preference, because it controls where microphone audio is sent. Viewers can keep dictating but cannot read or change these settings.
 
 Saved changes apply when a new upload begins, without restarting Pi Roam. Each upload keeps the endpoint, model and language captured at its `begin`, so a settings change cannot redirect an upload already in progress.
 
@@ -65,7 +65,7 @@ Environment=PI_ROAM_WHISPER_MODEL=auto
 Environment=PI_ROAM_WHISPER_LANGUAGE=en
 ```
 
-These values seed the settings document only when no saved settings exist. After the first load, owners make changes in **Installation Settings** instead of relying on the environment. The hostname and path are documentation placeholders. The Wyoming server remains responsible for model selection and transcription.
+These values seed the settings document only when no saved settings exist. After the first load, owners make changes in **Plugin Settings** instead of relying on the environment. The hostname and path are documentation placeholders. The Wyoming server remains responsible for model selection and transcription.
 
 With this initial configuration:
 
