@@ -17,9 +17,9 @@ const Offset = int({ min: 0, max: MAX_AUDIO_BYTES });
 
 /** A new recording's PCM format and exact byte length. */
 export const BeginUpload = obj({
-  rate: int({ min: 1, max: 384_000 }),
-  width: int({ min: 1, max: 4 }),
-  channels: int({ min: 1, max: 2 }),
+  rate: int({ min: 16_000, max: 16_000 }),
+  width: int({ min: 2, max: 2 }),
+  channels: int({ min: 1, max: 1 }),
   bytes: int({ min: 1, max: MAX_AUDIO_BYTES }),
 });
 

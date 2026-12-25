@@ -89,14 +89,12 @@ export class EventReader {
   /** Parses one complete frame, returning false when more bytes are needed. */
   private parseOne(): boolean {
     const newline = this.buffer.indexOf(0x0a);
-    if (newline < 0) {
-      if (this.buffer.length > MAX_HEADER_BYTES) {
-        throw new Error("Wyoming header exceeds 64 KiB");
-      }
-      return false;
-    }
-    if (newline > MAX_HEADER_BYTES) {
+    const headerBytes = newline < 0 ? this.buffer.length : newline;
+    if (headerBytes > MAX_HEADER_BYTES) {
       throw new Error("Wyoming header exceeds 64 KiB");
+    }
+    if (newline < 0) {
+      return false;
     }
     const header = JSON.parse(
       this.buffer.subarray(0, newline).toString("utf8"),

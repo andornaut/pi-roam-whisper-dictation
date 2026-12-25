@@ -16,6 +16,16 @@ import dictationWeb, { Dictate } from "../web.tsx";
 
 const pi = ids.workspace("pi");
 const service = ids.thing("whisper", WhisperKind);
+const serviceRow = {
+  thing: service,
+  kind: WhisperKind.name,
+  name: "Whisper dictation",
+  ticks: ["use"],
+} as const;
+const failedServiceRow = {
+  ...serviceRow,
+  thing: ids.thing("failed-whisper", WhisperKind),
+} as const;
 
 type Call = { readonly method: string; readonly args: Record<string, unknown> };
 const calls: Call[] = [];
@@ -34,6 +44,7 @@ let releaseAppends: (() => void)[] = [];
 let deferCancel = false;
 let releaseCancels: ((error?: Error) => void)[] = [];
 let failCancel = false;
+let finishError: Error | undefined;
 
 function microphoneStream(): MediaStream {
   return {
@@ -128,42 +139,14 @@ let page: PageStandIns;
 let inserted: string[];
 let focused: number;
 
-beforeEach(async () => {
-  calls.length = 0;
-  trackStops = 0;
-  permissionCalls = 0;
-  deferMicrophone = false;
-  releaseMicrophone = undefined;
-  FakeMediaRecorder.instances.length = 0;
-  FakeMediaRecorder.deferStop = false;
-  FakeMediaRecorder.releaseStops.length = 0;
-  decodedInputs = [];
-  uploadCounter = 0;
-  deferBegin = false;
-  releaseBegin = undefined;
-  deferFinish = false;
-  releaseFinishes = [];
-  deferAppend = false;
-  releaseAppends = [];
-  deferCancel = false;
-  releaseCancels = [];
-  failCancel = false;
-  inserted = [];
-  focused = 0;
-  page = await pageStandIns(
+async function openPage(): Promise<PageStandIns> {
+  return pageStandIns(
     {
       tree: {
         workspace: pi,
         kind: ids.kind("pi.things.pi"),
         name: "Root",
-        things: [
-          {
-            thing: service,
-            kind: WhisperKind.name,
-            name: "Whisper dictation",
-            ticks: ["use"],
-          },
-        ],
+        things: [serviceRow],
       },
       serve: [
         standIn(WhisperKind, () => ({
@@ -188,6 +171,9 @@ beforeEach(async () => {
           },
           finish: async (args: Record<string, unknown>) => {
             calls.push({ method: "finish", args });
+            if (finishError !== undefined) {
+              throw finishError;
+            }
             const result = { text: "Never mind.", language: "en" };
             if (deferFinish) {
               return new Promise<typeof result>((resolve) => {
@@ -222,6 +208,32 @@ beforeEach(async () => {
     },
     context,
   );
+}
+
+beforeEach(async () => {
+  calls.length = 0;
+  trackStops = 0;
+  permissionCalls = 0;
+  deferMicrophone = false;
+  releaseMicrophone = undefined;
+  FakeMediaRecorder.instances.length = 0;
+  FakeMediaRecorder.deferStop = false;
+  FakeMediaRecorder.releaseStops.length = 0;
+  decodedInputs = [];
+  uploadCounter = 0;
+  deferBegin = false;
+  releaseBegin = undefined;
+  deferFinish = false;
+  releaseFinishes = [];
+  deferAppend = false;
+  releaseAppends = [];
+  deferCancel = false;
+  releaseCancels = [];
+  failCancel = false;
+  finishError = undefined;
+  inserted = [];
+  focused = 0;
+  page = await openPage();
   Object.defineProperty(window, "isSecureContext", {
     configurable: true,
     value: true,
@@ -287,6 +299,12 @@ async function startDictation() {
   await page.user.click(start);
 }
 
+function dictateButton() {
+  return page.screen.getByRole("button", {
+    name: "Dictate with Whisper",
+  }) as HTMLButtonElement;
+}
+
 it("records, uploads PCM, and inserts the transcript", async () => {
   await startDictation();
   const stop = await page.screen.findByRole("button", {
@@ -338,6 +356,11 @@ it("ignores a duplicate start while microphone permission is pending", async () 
     assert.equal((start as HTMLButtonElement).disabled, false),
   );
   await page.user.click(start);
+  await page.screen.findByText("Waiting for microphone permission");
+  const busy = page.screen.getByRole("button", {
+    name: "Processing Whisper dictation",
+  });
+  assert.equal((busy as HTMLButtonElement).disabled, true);
   await page.user.click(start);
   assert.equal(permissionCalls, 1);
   releaseMicrophone?.();
@@ -345,6 +368,21 @@ it("ignores a duplicate start while microphone permission is pending", async () 
   await page.user.click(
     await page.screen.findByRole("button", { name: "Cancel dictation" }),
   );
+});
+
+it("cancels a pending microphone permission request", async () => {
+  deferMicrophone = true;
+  await startDictation();
+  await page.screen.findByText("Waiting for microphone permission");
+  assert.equal(permissionCalls, 1);
+  await page.user.click(
+    await page.screen.findByRole("button", { name: "Cancel dictation" }),
+  );
+  await page.screen.findByRole("button", { name: "Dictate with Whisper" });
+  releaseMicrophone?.();
+  await waitFor(() => assert.equal(trackStops, 1));
+  assert.equal(FakeMediaRecorder.instances.length, 0);
+  assert.deepEqual(inserted, []);
 });
 
 it("ignores late audio from a previous recorder", async () => {
@@ -591,7 +629,46 @@ it("shows an unavailable service instead of a silent disabled button", async () 
   assert.equal((button as HTMLButtonElement).disabled, true);
 });
 
-it("explains when microphone recording requires a secure context", async () => {
+it("shows a failed discovery hold and recovers when it becomes ready", async () => {
+  const unavailable = "Whisper dictation is unavailable in this space";
+  const failure = "Whisper dictation could not be loaded: discovery failed";
+  await page.screen.findByRole("button", { name: "Dictate with Whisper" });
+  await waitFor(() => assert.equal(dictateButton().disabled, false));
+
+  page.behavior.failHolds(WhisperKind.contract, "discovery failed");
+  page.behavior.setThings(pi, [failedServiceRow]);
+
+  await page.screen.findByText(failure);
+  assert.equal(page.screen.queryByText(unavailable), null);
+  assert.equal(dictateButton().disabled, true);
+  assert.equal(
+    page.screen.getByText(failure).closest("output")?.getAttribute("role"),
+    "alert",
+  );
+
+  page.behavior.failHolds(WhisperKind.contract, null);
+  page.behavior.setThings(pi, []);
+  await page.screen.findByText(unavailable);
+  page.behavior.setThings(pi, [failedServiceRow]);
+
+  await waitFor(() => assert.equal(dictateButton().disabled, false));
+  assert.equal(page.screen.queryByText(failure), null);
+  assert.equal(page.screen.queryByText(unavailable), null);
+  assert.deepEqual(page.errors, []);
+});
+
+it("keeps a denied service unavailable", async () => {
+  await page.screen.findByRole("button", { name: "Dictate with Whisper" });
+  await waitFor(() => assert.equal(dictateButton().disabled, false));
+  page.behavior.setTicks(service, []);
+  await page.screen.findByText(
+    "Whisper dictation is unavailable in this space",
+  );
+  assert.equal(dictateButton().disabled, true);
+  assert.deepEqual(page.errors, []);
+});
+
+it("explains secure-context errors and recovers with Retry", async () => {
   Object.defineProperty(window, "isSecureContext", {
     configurable: true,
     value: false,
@@ -601,6 +678,98 @@ it("explains when microphone recording requires a secure context", async () => {
     "Microphone recording requires HTTPS or localhost",
   );
   assert.equal(permissionCalls, 0);
+  assert.equal(
+    page.screen.queryByRole("button", { name: "Cancel dictation" }),
+    null,
+  );
+  const retry = page.screen.getByRole("button", {
+    name: "Retry Whisper dictation",
+  });
+  assert.equal((retry as HTMLButtonElement).disabled, false);
+  Object.defineProperty(window, "isSecureContext", {
+    configurable: true,
+    value: true,
+  });
+  await page.user.click(retry);
+  await page.screen.findByRole("button", { name: "Stop and transcribe" });
+  assert.equal(permissionCalls, 1);
+  assert.equal(
+    page.screen.queryByText("Microphone recording requires HTTPS or localhost"),
+    null,
+  );
+  await page.user.click(
+    await page.screen.findByRole("button", { name: "Cancel dictation" }),
+  );
+});
+
+it("explains unsupported browser capabilities and recovers with Retry", async () => {
+  const mediaDevices = navigator.mediaDevices;
+  const recorder = window.MediaRecorder;
+  const message = "This browser does not support microphone recording";
+  const findMessage = () =>
+    waitFor(() => assert.notEqual(page.screen.queryByText(message), null), {
+      timeout: 1_000,
+    });
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: undefined,
+  });
+
+  await startDictation();
+  await findMessage();
+  assert.equal(permissionCalls, 0);
+  assert.equal(
+    page.screen.queryByRole("button", { name: "Cancel dictation" }),
+    null,
+  );
+
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: mediaDevices,
+  });
+  Object.assign(globalThis, { MediaRecorder: undefined });
+  Object.assign(window, { MediaRecorder: undefined });
+  await page.user.click(
+    page.screen.getByRole("button", { name: "Retry Whisper dictation" }),
+  );
+  await findMessage();
+  assert.equal(permissionCalls, 0);
+  assert.equal(
+    page.screen.queryByRole("button", { name: "Cancel dictation" }),
+    null,
+  );
+
+  Object.assign(globalThis, { MediaRecorder: recorder });
+  Object.assign(window, { MediaRecorder: recorder });
+  await page.user.click(
+    page.screen.getByRole("button", { name: "Retry Whisper dictation" }),
+  );
+  await page.screen.findByRole("button", { name: "Stop and transcribe" });
+  assert.equal(permissionCalls, 1);
+  await page.user.click(
+    await page.screen.findByRole("button", { name: "Cancel dictation" }),
+  );
+  assert.deepEqual(inserted, []);
+  assert.deepEqual(page.errors, []);
+});
+
+it("surfaces a missing-final error without inserting text", async () => {
+  finishError = new Error(
+    "Wyoming server ended without a final transcript; retry dictation",
+  );
+  await startDictation();
+  await page.user.click(
+    await page.screen.findByRole("button", { name: "Stop and transcribe" }),
+  );
+  await page.screen.findByText(
+    "Wyoming server ended without a final transcript; retry dictation",
+  );
+  assert.equal(
+    page.screen.queryByRole("button", { name: "Cancel dictation" }),
+    null,
+  );
+  assert.deepEqual(inserted, []);
+  assert.deepEqual(page.errors, []);
 });
 
 it("ignores a stale append completion", async () => {

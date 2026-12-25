@@ -35,7 +35,7 @@ export type SettingsChange = Static<typeof SettingsChange>;
 export function settingsFromEnv(
   env: Record<string, string | undefined>,
 ): SettingsValue {
-  const endpoint = endpointFromEnv(env);
+  const endpoint = endpointFromEnv("environment", env);
   return {
     uri: env.PI_ROAM_WHISPER_URI ?? "tcp://127.0.0.1:10300",
     model: endpoint.model,
@@ -45,7 +45,7 @@ export function settingsFromEnv(
 
 /** Validates a complete settings value and converts it to the Wyoming client's endpoint. */
 export function endpointFromSettings(settings: SettingsValue): WyomingEndpoint {
-  return endpointFromEnv({
+  return endpointFromEnv("settings", {
     PI_ROAM_WHISPER_URI: settings.uri,
     PI_ROAM_WHISPER_MODEL: settings.model,
     PI_ROAM_WHISPER_LANGUAGE: settings.language,

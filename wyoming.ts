@@ -5,9 +5,6 @@ import { createConnection } from "node:net";
 import type { WyomingEndpoint } from "./endpoint-uri.ts";
 import { encodeEvent, EventReader } from "./wyoming-protocol.ts";
 
-export type { WyomingEndpoint } from "./endpoint-uri.ts";
-export { endpointFromEnv } from "./endpoint-uri.ts";
-
 export type PcmFormat = {
   readonly rate: number;
   readonly width: number;
@@ -70,14 +67,13 @@ export async function transcribePcm(
     );
 
     let streaming = false;
-    let streamedText = "";
     let final: Transcript | undefined;
     for (;;) {
       // eslint-disable-next-line no-await-in-loop -- events are handled in order until the final transcript
       const event = await client.read(signal);
       if (event.type === "error") {
         throw new Error(
-          typeof event.data.text === "string"
+          typeof event.data.text === "string" && event.data.text.trim() !== ""
             ? event.data.text
             : "Wyoming server returned an error",
         );
@@ -87,13 +83,16 @@ export async function transcribePcm(
         continue;
       }
       if (event.type === "transcript-chunk") {
-        streamedText =
-          typeof event.data.text === "string" ? event.data.text : "";
         continue;
       }
       if (event.type === "transcript") {
+        if (typeof event.data.text !== "string") {
+          throw new Error(
+            "Wyoming server returned a final transcript without text; retry dictation",
+          );
+        }
         final = {
-          text: typeof event.data.text === "string" ? event.data.text : "",
+          text: event.data.text,
           language:
             typeof event.data.language === "string"
               ? event.data.language
@@ -105,7 +104,12 @@ export async function transcribePcm(
         continue;
       }
       if (event.type === "transcript-stop") {
-        return final ?? { text: streamedText, language: undefined };
+        if (final === undefined) {
+          throw new Error(
+            "Wyoming server ended without a final transcript; retry dictation",
+          );
+        }
+        return final;
       }
     }
   } finally {

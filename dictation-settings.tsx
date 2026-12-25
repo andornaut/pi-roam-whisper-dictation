@@ -41,6 +41,12 @@ export function WhisperSettingsRow({
   const owner = me?.kind === "person" && me.owner;
   const hold = useHeld(WhisperSettings, owner ? {} : undefined, SETTINGS_READ);
   const editable = !readOnly && kept === null;
+  if (me === undefined) {
+    return null;
+  }
+  if (me.kind === "person" && !me.owner) {
+    return <RowNote>{t("settingsOwnerOnly")}</RowNote>;
+  }
   if (hold.kind === "failed") {
     return <ErrorLine text={hold.error} />;
   }

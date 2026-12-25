@@ -2,9 +2,29 @@ import assert from "node:assert/strict";
 import { Socket } from "node:net";
 import { it } from "node:test";
 
-import { endpointFromEnv, transcribePcm } from "../wyoming.ts";
+import { endpointFromEnv } from "../endpoint-uri.ts";
+import { transcribePcm } from "../wyoming.ts";
 import { encodeEvent, EventReader } from "../wyoming-protocol.ts";
-import { startFakeWyoming } from "./fake-wyoming.ts";
+import { type FakeWyomingOptions, startFakeWyoming } from "./fake-wyoming.ts";
+
+async function assertTranscriptionRejects(
+  options: FakeWyomingOptions,
+  expected: RegExp,
+): Promise<void> {
+  const server = await startFakeWyoming(options);
+  try {
+    await assert.rejects(
+      transcribePcm(
+        Buffer.from([1, 0, 2, 0]),
+        { rate: 16_000, width: 2, channels: 1 },
+        endpointFromEnv("environment", { PI_ROAM_WHISPER_URI: server.uri }),
+      ),
+      expected,
+    );
+  } finally {
+    await server.close();
+  }
+}
 
 it("encodes exact Wyoming wire bytes", () => {
   const payload = Buffer.from([0, 255, 10]);
@@ -98,14 +118,14 @@ it("rejects a terminated header over 64 KiB", async () => {
 });
 
 it("uses the local endpoint by default and validates custom endpoint settings", () => {
-  assert.deepEqual(endpointFromEnv({}), {
+  assert.deepEqual(endpointFromEnv("environment", {}), {
     host: "127.0.0.1",
     port: 10_300,
     model: "auto",
     language: "en",
   });
   assert.deepEqual(
-    endpointFromEnv({
+    endpointFromEnv("environment", {
       PI_ROAM_WHISPER_URI: "tcp://localhost:11000",
       PI_ROAM_WHISPER_LANGUAGE: "",
     }),
@@ -117,23 +137,32 @@ it("uses the local endpoint by default and validates custom endpoint settings", 
     },
   );
   assert.throws(
-    () => endpointFromEnv({ PI_ROAM_WHISPER_URI: "http://127.0.0.1:10300" }),
+    () =>
+      endpointFromEnv("environment", {
+        PI_ROAM_WHISPER_URI: "http://127.0.0.1:10300",
+      }),
     /tcp:/,
   );
   assert.throws(
-    () => endpointFromEnv({ PI_ROAM_WHISPER_URI: "not a url" }),
+    () => endpointFromEnv("environment", { PI_ROAM_WHISPER_URI: "not a url" }),
     /PI_ROAM_WHISPER_URI/,
   );
   assert.throws(
-    () => endpointFromEnv({ PI_ROAM_WHISPER_MODEL: "" }),
+    () => endpointFromEnv("environment", { PI_ROAM_WHISPER_MODEL: "" }),
     /PI_ROAM_WHISPER_MODEL must not be empty/,
   );
   assert.throws(
-    () => endpointFromEnv({ PI_ROAM_WHISPER_MODEL: "x".repeat(201) }),
+    () =>
+      endpointFromEnv("environment", {
+        PI_ROAM_WHISPER_MODEL: "x".repeat(201),
+      }),
     /PI_ROAM_WHISPER_MODEL must be at most 200 characters/,
   );
   assert.throws(
-    () => endpointFromEnv({ PI_ROAM_WHISPER_LANGUAGE: "x".repeat(36) }),
+    () =>
+      endpointFromEnv("environment", {
+        PI_ROAM_WHISPER_LANGUAGE: "x".repeat(36),
+      }),
     /PI_ROAM_WHISPER_LANGUAGE must be at most 35 characters/,
   );
 });
@@ -145,7 +174,7 @@ it("sends PCM in Wyoming frames and reads a fragmented final transcript", async 
     const result = await transcribePcm(
       pcm,
       { rate: 16_000, width: 2, channels: 1 },
-      endpointFromEnv({ PI_ROAM_WHISPER_URI: server.uri }),
+      endpointFromEnv("environment", { PI_ROAM_WHISPER_URI: server.uri }),
     );
     assert.deepEqual(result, { text: "Never mind.", language: "en" });
     assert.deepEqual(
@@ -166,9 +195,54 @@ it("sends PCM in Wyoming frames and reads a fragmented final transcript", async 
   }
 });
 
+it("rejects partial streamed text when the final transcript is missing", async () => {
+  const server = await startFakeWyoming({ missingFinal: true });
+  try {
+    await assert.rejects(
+      transcribePcm(
+        Buffer.from([1, 0, 2, 0]),
+        { rate: 16_000, width: 2, channels: 1 },
+        endpointFromEnv("environment", { PI_ROAM_WHISPER_URI: server.uri }),
+      ),
+      /Wyoming server ended without a final transcript; retry dictation/,
+    );
+  } finally {
+    await server.close();
+  }
+});
+
+it("rejects a final transcript event without text", async () => {
+  await assertTranscriptionRejects(
+    { finalData: { language: "en" } },
+    /final transcript without text; retry dictation/,
+  );
+});
+
+it("rejects a final transcript event with non-string text", async () => {
+  await assertTranscriptionRejects(
+    { finalData: { text: 42, language: "en" } },
+    /final transcript without text; retry dictation/,
+  );
+});
+
+it("rejects a blank Wyoming error with the fallback message", async () => {
+  await assertTranscriptionRejects(
+    { errorText: "" },
+    /Wyoming server returned an error/,
+  );
+});
+
+it("rejects a whitespace-only Wyoming error with the fallback message", async () => {
+  await assertTranscriptionRejects(
+    { errorText: " \n\t" },
+    /Wyoming server returned an error/,
+  );
+});
+
 it("normalizes IPv6 literals for parsing and connection", async (t) => {
   assert.equal(
-    endpointFromEnv({ PI_ROAM_WHISPER_URI: "tcp://[::1]:10300" }).host,
+    endpointFromEnv("environment", { PI_ROAM_WHISPER_URI: "tcp://[::1]:10300" })
+      .host,
     "::1",
   );
   const server = await startFakeWyoming({ host: "::1" }).catch(
@@ -191,7 +265,7 @@ it("normalizes IPv6 literals for parsing and connection", async (t) => {
     const result = await transcribePcm(
       Buffer.from([1, 0, 2, 0]),
       { rate: 16_000, width: 2, channels: 1 },
-      endpointFromEnv({ PI_ROAM_WHISPER_URI: server.uri }),
+      endpointFromEnv("environment", { PI_ROAM_WHISPER_URI: server.uri }),
     );
     assert.equal(result.text, "Never mind.");
   } finally {
@@ -206,7 +280,7 @@ it("aborts a transcription when the caller cancels", async () => {
     const pending = transcribePcm(
       Buffer.from([1, 0, 2, 0]),
       { rate: 16_000, width: 2, channels: 1 },
-      endpointFromEnv({ PI_ROAM_WHISPER_URI: server.uri }),
+      endpointFromEnv("environment", { PI_ROAM_WHISPER_URI: server.uri }),
       controller.signal,
     );
     setTimeout(() => controller.abort(new Error("cancelled by test")), 20);

@@ -39,6 +39,7 @@ const initial: SettingsValue = {
   model: "auto",
   language: "en",
 };
+const ownerNote = "Only the Pi owner can view or change these settings.";
 
 let page: PageStandIns | undefined;
 let current: StandInValue<SettingsValue>;
@@ -152,11 +153,20 @@ it("registers Settings only through thingPage, not This Pi", () => {
   );
 });
 
-it("keeps the settings form away from a non-owner", async () => {
+it("shows only the owner note to a non-owner", async () => {
   await open(false);
   await page!.screen.findByText("Anna:false");
+  await page!.screen.findByText(ownerNote);
   assert.equal(page!.screen.queryByLabelText("Server URL"), null);
   assert.equal(page!.screen.queryByText(initial.uri), null);
+  assert.equal(page!.screen.queryByText(initial.model), null);
+  assert.equal(page!.screen.queryByText(initial.language), null);
+  assert.equal(
+    page!.frames
+      .holds()
+      .some(({ contract }) => contract === WhisperSettings.name),
+    false,
+  );
   assert.deepEqual(page!.errors, []);
 });
 
@@ -166,6 +176,7 @@ it("removes the inline editor when ownership is revoked and restores it on a gra
   assert.equal((uri as HTMLInputElement).value, initial.uri);
   page!.behavior.setPiPeople([person(false)]);
   await page!.screen.findByText("Anna:false");
+  await page!.screen.findByText(ownerNote);
   await waitFor(() =>
     assert.equal(page!.screen.queryByLabelText("Server URL"), null),
   );
@@ -173,6 +184,7 @@ it("removes the inline editor when ownership is revoked and restores it on a gra
   page!.behavior.setPiPeople([person(true)]);
   await page!.screen.findByText("Anna:true");
   await page!.screen.findByLabelText("Server URL");
+  assert.equal(page!.screen.queryByText(ownerNote), null);
   assert.deepEqual(page!.errors, []);
 });
 
@@ -223,6 +235,43 @@ it("rejects an invalid endpoint and saves URI, model and language together inlin
   assert.equal((model as HTMLInputElement).value, next.model);
   assert.equal((language as HTMLInputElement).value, next.language);
   assert.notEqual(page!.screen.queryByLabelText("Server URL"), null);
+  assert.deepEqual(page!.errors, []);
+});
+
+it("names form fields instead of environment variables in validation errors", async () => {
+  await open(true);
+  const uri = await page!.screen.findByLabelText("Server URL");
+  const model = page!.screen.getByLabelText(/^Model/);
+  const language = page!.screen.getByLabelText(/^Language/);
+  const save = () =>
+    page!.user.click(
+      page!.screen.getByRole("button", { name: "Save settings" }),
+    );
+
+  await page!.user.clear(uri);
+  await page!.user.type(uri, "https://example.com");
+  await save();
+  await page!.screen.findByText(/Server URL must use tcp:/);
+  assert.equal(page!.screen.queryByText(/PI_ROAM_WHISPER_/), null);
+
+  await page!.user.clear(uri);
+  await page!.user.type(uri, initial.uri);
+  await page!.user.clear(model);
+  await save();
+  await page!.screen.findByText("Model must not be empty");
+  assert.equal(page!.screen.queryByText(/PI_ROAM_WHISPER_/), null);
+
+  await page!.user.type(model, initial.model);
+  await page!.user.clear(language);
+  await page!.user.type(language, "x".repeat(36));
+  await save();
+  await page!.screen.findByText("Language must be at most 35 characters");
+  assert.equal(page!.screen.queryByText(/PI_ROAM_WHISPER_/), null);
+  assert.deepEqual(current.value, initial);
+  assert.equal(
+    page!.log.calls.filter((call) => call.method === "configure").length,
+    0,
+  );
   assert.deepEqual(page!.errors, []);
 });
 

@@ -45,7 +45,7 @@ Pi owners manage one Pi-wide Wyoming endpoint, model and language in the central
 
 Saved changes apply when a new upload begins, without restarting Pi Roam. Each upload keeps the endpoint, model and language captured at its `begin`, so a settings change cannot redirect an upload already in progress.
 
-The first settings document is seeded from these environment variables. Once settings exist, later environment changes do not override them. Use the owner settings page for subsequent changes. The default loopback address refers to the Pi Roam server machine, not the browser machine.
+The first settings document is seeded from these environment variables. Once settings exist, later environment changes do not override them. Use **Plugin Settings** for subsequent changes. The default loopback address refers to the Pi Roam server machine, not the browser machine.
 
 | Variable                   | Initial value           | Purpose                                                                                                                                                                       |
 | -------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -72,7 +72,7 @@ These values seed the settings document only when no saved settings exist. After
 With this initial configuration:
 
 - The browser records audio, converts it to 16 kHz signed 16-bit mono PCM and uploads ordered chunks to the Pi Roam server.
-- The Pi Roam server connects to the currently configured Wyoming endpoint and sends the current model and language when each upload begins.
+- The Pi Roam server captures the currently configured Wyoming endpoint, model and language when each upload begins, then connects to that endpoint and sends the PCM for transcription when the upload is finished.
 - Owner changes affect new uploads without a restart. An upload already in progress keeps its original settings.
 - The final transcript is inserted at the caret for review and editing. It is never sent automatically.
 - Pi Roam `^1.11.0` and a secure browser context, normally HTTPS or localhost, are required. Wyoming TCP is not encrypted, so use loopback or a trusted private network.
@@ -81,8 +81,10 @@ With this initial configuration:
 
 1. Start your Wyoming Faster Whisper server.
 2. Open a Pi Roam composer and press **Dictate with Whisper**.
-3. Speak, then press **Stop and transcribe**. Press **Cancel dictation** at any point to discard the recording.
+3. Speak, then press **Stop and transcribe**. Press **Cancel dictation** while dictation is active to discard the recording. After an error, press **Retry Whisper dictation** to try again.
 4. Review and edit the inserted transcript, then send it yourself.
+
+While microphone permission is pending, the button shows **Waiting for microphone permission**. If discovery fails, the plugin shows the loading error and recovers automatically when the service becomes ready. If transcription ends without a valid final transcript, the plugin inserts no text and shows an error; press **Retry Whisper dictation** to try again.
 
 The plugin inserts only the final transcript. It does not show live partial text or synthesize spoken responses.
 

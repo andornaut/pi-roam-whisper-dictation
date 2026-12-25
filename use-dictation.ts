@@ -17,7 +17,18 @@ import { WhisperKind } from "./contract.ts";
 
 const NO_READ = [] as const;
 type Phase =
-  "idle" | "recording" | "converting" | "uploading" | "transcribing" | "error";
+  | "idle"
+  | "permission"
+  | "recording"
+  | "converting"
+  | "uploading"
+  | "transcribing"
+  | "error";
+type Availability =
+  | { readonly kind: "loading" }
+  | { readonly kind: "unavailable" }
+  | { readonly kind: "failed"; readonly error: string }
+  | { readonly kind: "ready" };
 type DictationOptions = Pick<ComposerButtonProps, "insert" | "focus" | "where">;
 
 type CancelResult =
@@ -30,7 +41,6 @@ type OwnedUpload = {
 };
 
 type Operation = {
-  readonly id: number;
   phase: Phase;
   recorder: MediaRecorder | undefined;
   stream: MediaStream | undefined;
@@ -60,6 +70,33 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function deriveAvailability(
+  listed: Availability,
+  row: unknown,
+  hold: Availability,
+  service: unknown,
+): Availability {
+  if (listed.kind === "loading") {
+    return { kind: "loading" };
+  }
+  if (listed.kind === "failed") {
+    return { kind: "failed", error: listed.error };
+  }
+  if (listed.kind !== "ready" || row === undefined) {
+    return { kind: "unavailable" };
+  }
+  if (hold.kind === "loading") {
+    return { kind: "loading" };
+  }
+  if (hold.kind === "failed") {
+    return { kind: "failed", error: hold.error };
+  }
+  if (service === undefined) {
+    return { kind: "unavailable" };
+  }
+  return { kind: "ready" };
+}
+
 export function useDictation({ focus, insert, where }: DictationOptions) {
   const listed = useThings(where.workspace, { kind: WhisperKind });
   const row =
@@ -75,16 +112,7 @@ export function useDictation({ focus, insert, where }: DictationOptions) {
     NO_READ,
   );
   const service = hold.kind === "ready" ? hold.held.can.use : undefined;
-  const availability =
-    listed.kind === "loading"
-      ? "loading"
-      : listed.kind !== "ready" || row === undefined
-        ? "unavailable"
-        : hold.kind === "loading"
-          ? "loading"
-          : service === undefined
-            ? "unavailable"
-            : "ready";
+  const availability = deriveAvailability(listed, row, hold, service);
   const action = useAction(service);
   const [phase, setPhase] = useState<Phase>("idle");
   const [seconds, setSeconds] = useState(0);
@@ -94,7 +122,6 @@ export function useDictation({ focus, insert, where }: DictationOptions) {
   const cleanupError = cleanupErrors[0];
   const phaseRef = useRef<Phase>("idle");
   const operationRef = useRef<Operation | undefined>(undefined);
-  const nextOperationId = useRef(0);
 
   const isCurrent = (operation: Operation) =>
     operationRef.current === operation && !operation.cleaned;
@@ -204,6 +231,11 @@ export function useDictation({ focus, insert, where }: DictationOptions) {
     completeOperation(operation, "error", errorText(cause));
     focus();
   };
+  const failStart = (message: string) => {
+    setError(message);
+    phaseRef.current = "error";
+    setPhase("error");
+  };
   const call = async <T>(run: (ctx: Context) => T | Promise<T>): Promise<T> => {
     const result = await action.overlap(run);
     if (result.kind === "failed") {
@@ -254,8 +286,10 @@ export function useDictation({ focus, insert, where }: DictationOptions) {
         return;
       }
       setOperationPhase(operation, "uploading");
+      const uploadCurrent = () =>
+        isCurrent(operation) && operation.upload === owned;
       for (let offset = 0; offset < pcm.byteLength; offset += PCM_CHUNK_BYTES) {
-        if (!isCurrent(operation) || operation.upload !== owned) {
+        if (!uploadCurrent()) {
           void cancelUpload(operation);
           return;
         }
@@ -270,7 +304,7 @@ export function useDictation({ focus, insert, where }: DictationOptions) {
             ctx,
           ),
         );
-        if (!isCurrent(operation) || operation.upload !== owned) {
+        if (!uploadCurrent()) {
           void cancelUpload(operation);
           return;
         }
@@ -281,7 +315,7 @@ export function useDictation({ focus, insert, where }: DictationOptions) {
           ),
         );
       }
-      if (!isCurrent(operation) || operation.upload !== owned) {
+      if (!uploadCurrent()) {
         void cancelUpload(operation);
         return;
       }
@@ -289,7 +323,7 @@ export function useDictation({ focus, insert, where }: DictationOptions) {
       const transcript = await call((ctx) =>
         currentService.finish({ upload: begun.upload }, ctx),
       );
-      const current = isCurrent(operation) && operation.upload === owned;
+      const current = uploadCurrent();
       if (operation.upload === owned) {
         operation.upload = undefined;
       }
@@ -317,29 +351,22 @@ export function useDictation({ focus, insert, where }: DictationOptions) {
       return;
     }
     if (service === undefined) {
-      setError("Whisper dictation is unavailable in this space");
-      phaseRef.current = "error";
-      setPhase("error");
+      failStart("Whisper dictation is unavailable in this space");
       return;
     }
     if (!window.isSecureContext) {
-      setError("Microphone recording requires HTTPS or localhost");
-      phaseRef.current = "error";
-      setPhase("error");
+      failStart("Microphone recording requires HTTPS or localhost");
       return;
     }
     if (
       navigator.mediaDevices?.getUserMedia === undefined ||
       typeof MediaRecorder === "undefined"
     ) {
-      setError("This browser does not support microphone recording");
-      phaseRef.current = "error";
-      setPhase("error");
+      failStart("This browser does not support microphone recording");
       return;
     }
     const operation: Operation = {
-      id: ++nextOperationId.current,
-      phase: "converting",
+      phase: "permission",
       recorder: undefined,
       stream: undefined,
       chunks: [],
@@ -349,8 +376,8 @@ export function useDictation({ focus, insert, where }: DictationOptions) {
       cleaned: false,
     };
     operationRef.current = operation;
-    phaseRef.current = "converting";
-    setPhase("converting");
+    phaseRef.current = "permission";
+    setPhase("permission");
     setError(undefined);
     setSeconds(0);
     setProgress(0);
@@ -422,6 +449,7 @@ export function useDictation({ focus, insert, where }: DictationOptions) {
     if (operation?.phase === "recording") {
       void stopAndTranscribe(operation);
     } else if (
+      phase !== "permission" &&
       phase !== "converting" &&
       phase !== "uploading" &&
       phase !== "transcribing"
@@ -445,7 +473,10 @@ export function useDictation({ focus, insert, where }: DictationOptions) {
   useEffect(() => cleanup, []);
 
   const busy =
-    phase === "converting" || phase === "uploading" || phase === "transcribing";
+    phase === "permission" ||
+    phase === "converting" ||
+    phase === "uploading" ||
+    phase === "transcribing";
   return {
     service,
     availability,

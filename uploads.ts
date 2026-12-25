@@ -11,12 +11,8 @@ import {
   MAX_CHUNK_BYTES,
   type UploadId,
 } from "./contract.ts";
-import {
-  type PcmFormat,
-  transcribePcm,
-  type Transcript,
-  type WyomingEndpoint,
-} from "./wyoming.ts";
+import type { WyomingEndpoint } from "./endpoint-uri.ts";
+import { type PcmFormat, transcribePcm, type Transcript } from "./wyoming.ts";
 
 type Upload = {
   readonly format: PcmFormat;
@@ -82,6 +78,17 @@ export class UploadStore {
     return upload;
   }
 
+  private getIdle(id: string): Upload {
+    const upload = this.get(id);
+    if (upload.active !== undefined) {
+      throw invalid(
+        "args",
+        "whisper-dictation: this upload is already transcribing",
+      );
+    }
+    return upload;
+  }
+
   begin(
     { bytes, channels, rate, width }: Static<typeof BeginUpload>,
     endpoint: WyomingEndpoint,
@@ -121,13 +128,7 @@ export class UploadStore {
   }
 
   append({ audio, offset, upload: id }: Static<typeof AppendChunk>): null {
-    const upload = this.get(id);
-    if (upload.active !== undefined) {
-      throw invalid(
-        "args",
-        "whisper-dictation: this upload is already transcribing",
-      );
-    }
+    const upload = this.getIdle(id);
     if (offset !== upload.received) {
       throw invalid(
         "args",
@@ -153,26 +154,16 @@ export class UploadStore {
     { upload: id }: Static<typeof UploadId>,
     external?: AbortSignal,
   ): Promise<Transcript> {
-    const upload = this.get(id);
-    if (upload.active !== undefined) {
-      throw invalid(
-        "args",
-        "whisper-dictation: this upload is already transcribing",
-      );
-    }
+    const upload = this.getIdle(id);
     if (upload.received !== upload.bytes) {
       throw invalid("args", "whisper-dictation: the recording is incomplete");
     }
     const active = new AbortController();
     upload.active = active;
-    const signals = [
-      active.signal,
-      ...(external === undefined ? [] : [external]),
-    ];
     const signal =
-      signals.length === 1
-        ? (signals[0] ?? active.signal)
-        : AbortSignal.any(signals);
+      external === undefined
+        ? active.signal
+        : AbortSignal.any([active.signal, external]);
     try {
       return await transcribePcm(
         Buffer.concat(upload.chunks, upload.bytes),

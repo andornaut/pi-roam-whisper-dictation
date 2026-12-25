@@ -4,7 +4,12 @@ import { GraphicEqIcon } from "@earendil-works/elanor-icons-react/graphic-eq";
 import { MicIcon } from "@earendil-works/elanor-icons-react/mic";
 import { StopIcon } from "@earendil-works/elanor-icons-react/stop";
 import { IconButton } from "@earendil-works/elanor-react";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import {
+  defineFacet,
+  type MessagesOf,
+  Translations,
+  type Translator,
+} from "@earendil-works/pi-roam/v1";
 import {
   CloseIcon,
   thingPage,
@@ -20,6 +25,62 @@ import { WhisperSettingsRow } from "./dictation-settings.tsx";
 import { messages } from "./messages.ts";
 import { whisperDictationPlugin } from "./plugin.ts";
 import { useDictation } from "./use-dictation.ts";
+
+type Dictation = ReturnType<typeof useDictation>;
+type DictationTranslator = Translator<
+  (typeof messages)["namespace"],
+  MessagesOf<typeof messages>
+>;
+
+function dictateLabel(
+  t: DictationTranslator,
+  state: Pick<Dictation, "busy" | "phase">,
+): string {
+  const { busy, phase } = state;
+  if (phase === "recording") {
+    return t("stop");
+  }
+  if (busy) {
+    return t("working");
+  }
+  if (phase === "error") {
+    return t("retry");
+  }
+  return t("dictate");
+}
+
+function dictateStatus(
+  t: DictationTranslator,
+  state: Pick<
+    Dictation,
+    "availability" | "error" | "phase" | "progress" | "seconds" | "service"
+  >,
+): string | undefined {
+  const { availability, error, phase, progress, seconds, service } = state;
+  if (service === undefined && phase === "idle") {
+    if (availability.kind === "loading") {
+      return t("loadingDictation");
+    }
+    if (availability.kind === "failed") {
+      return t("failedDictation", availability.error);
+    }
+    return t("unavailableDictation");
+  }
+  switch (phase) {
+    case "permission":
+      return t("permission");
+    case "recording":
+      return t("recording", seconds);
+    case "converting":
+      return t("converting");
+    case "uploading":
+      return t("uploading", progress);
+    case "transcribing":
+      return t("transcribing");
+    default:
+      return error;
+  }
+}
 
 export default defineFacet((_host, self) => {
   composerPart(self, {
@@ -39,48 +100,23 @@ export default defineFacet((_host, self) => {
 
 export function Dictate({ focus, insert, where }: ComposerButtonProps) {
   const { t } = useMessages(messages);
+  const dictation = useDictation({
+    insert,
+    focus,
+    where,
+  });
   const {
     activate,
     availability,
     busy,
     cancel,
     cleanupError,
-    error,
     phase,
-    progress,
     retryCleanup,
-    seconds,
     service,
-  } = useDictation({
-    insert,
-    focus,
-    where,
-  });
-  const label =
-    phase === "recording"
-      ? t("stop")
-      : busy
-        ? t("working")
-        : phase === "error"
-          ? t("retry")
-          : t("dictate");
-  const availabilityStatus =
-    service === undefined && phase === "idle"
-      ? availability === "loading"
-        ? t("loadingDictation")
-        : t("unavailableDictation")
-      : undefined;
-  const status =
-    availabilityStatus ??
-    (phase === "recording"
-      ? t("recording", seconds)
-      : phase === "converting"
-        ? t("converting")
-        : phase === "uploading"
-          ? t("uploading", progress)
-          : phase === "transcribing"
-            ? t("transcribing")
-            : error);
+  } = dictation;
+  const label = dictateLabel(t, dictation);
+  const status = dictateStatus(t, dictation);
 
   return (
     <>
@@ -114,7 +150,7 @@ export function Dictate({ focus, insert, where }: ComposerButtonProps) {
           <GraphicEqIcon />
         </IconButton>
       )}
-      {phase !== "idle" && (
+      {phase !== "idle" && phase !== "error" && (
         <IconButton
           aria-label={t("cancel")}
           title={t("cancel")}
@@ -126,7 +162,12 @@ export function Dictate({ focus, insert, where }: ComposerButtonProps) {
       )}
       {status !== undefined && status !== "" && (
         <output
-          role={phase === "error" ? "alert" : undefined}
+          role={
+            phase === "error" ||
+            (phase === "idle" && availability.kind === "failed")
+              ? "alert"
+              : undefined
+          }
           aria-live="polite"
           style={{ fontSize: "0.75rem", opacity: 0.8 }}
         >

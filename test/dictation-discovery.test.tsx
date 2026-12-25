@@ -33,6 +33,7 @@ const initial: SettingsValue = {
   model: "auto",
   language: "en",
 };
+const ownerNote = "Only the Pi owner can view or change these settings.";
 
 let page: PageStandIns | undefined;
 
@@ -46,9 +47,15 @@ type Options = {
   readonly owner: boolean;
   readonly readOnly?: boolean;
   readonly kept?: KeptFrom;
+  readonly loading?: boolean;
 };
 
-async function open({ kept, owner, readOnly = false }: Options) {
+async function open({
+  kept,
+  loading = false,
+  owner,
+  readOnly = false,
+}: Options) {
   const value = standInValue<SettingsValue>(initial);
   const settings: StandIn = {
     serve: (host) => {
@@ -105,6 +112,9 @@ async function open({ kept, owner, readOnly = false }: Options) {
     context,
   );
   page = on;
+  if (loading) {
+    on.frames.gate(Me.name);
+  }
   on.render(
     <>
       <MeProbe />
@@ -157,7 +167,7 @@ it("renders the owner's editor at the thing's home workspace", async () => {
   assert.deepEqual(on.errors, []);
 });
 
-it("shows a non-owner nothing until ownership is granted", async () => {
+it("shows a non-owner only the owner note until ownership is granted", async () => {
   const on = await open({ owner: false });
   await on.screen.findByText("Anna:false");
   // The part has mounted once the thing itself is held.
@@ -169,12 +179,37 @@ it("shows a non-owner nothing until ownership is granted", async () => {
       true,
     ),
   );
+  await on.screen.findByText(ownerNote);
   assert.equal(form(), null);
   assert.equal(row(), null);
   assert.equal(on.screen.queryByText(initial.uri), null);
+  assert.equal(on.screen.queryByText(initial.model), null);
+  assert.equal(on.screen.queryByText(initial.language), null);
+  assert.equal(
+    on.frames.holds().some(({ contract }) => contract === WhisperSettings.name),
+    false,
+  );
 
   on.behavior.setPiPeople([person(true)]);
   await on.screen.findByLabelText("Server URL");
+  assert.equal(on.screen.queryByText(ownerNote), null);
+  assert.deepEqual(on.errors, []);
+});
+
+it("shows no owner note while identity is loading", async () => {
+  const on = await open({ owner: false, loading: true });
+  await waitFor(() =>
+    assert.equal(
+      on.frames
+        .held()
+        .some((frame) => frame.kind === "hold" && frame.contract === Me.name),
+      true,
+    ),
+  );
+  assert.equal(on.screen.queryByText(ownerNote), null);
+
+  on.frames.release();
+  await on.screen.findByText(ownerNote);
   assert.deepEqual(on.errors, []);
 });
 

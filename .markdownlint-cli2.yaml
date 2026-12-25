@@ -24,7 +24,6 @@ ignores:
 config:
   # Allow long tables and link-bearing prose.
   MD013: false
-  # Keybinding tables use <kbd> for key names, which Markdown cannot express.
   MD033: false
   # CommonMark can treat spaced asterisks as literal text; MD037's auto-fix
   # deletes that whitespace and can change the text's meaning.

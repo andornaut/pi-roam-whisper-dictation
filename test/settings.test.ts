@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 
+import { endpointFromEnv } from "../endpoint-uri.ts";
 import {
   endpointFromSettings,
   settingsFromEnv,
   type SettingsValue,
 } from "../settings.ts";
-import { endpointFromEnv } from "../wyoming.ts";
 
 it("uses environment values as the initial Pi-wide settings", () => {
   assert.deepEqual(settingsFromEnv({}), {
@@ -32,7 +32,7 @@ it("validates settings with the same parser as the Wyoming client", () => {
   };
   assert.deepEqual(
     endpointFromSettings(settings),
-    endpointFromEnv({
+    endpointFromEnv("environment", {
       PI_ROAM_WHISPER_URI: settings.uri,
       PI_ROAM_WHISPER_MODEL: settings.model,
       PI_ROAM_WHISPER_LANGUAGE: settings.language,
@@ -54,3 +54,43 @@ it("validates settings with the same parser as the Wyoming client", () => {
     assert.throws(() => endpointFromSettings({ ...settings, ...change }));
   }
 });
+
+it("names validation fields for environment and settings contexts", () => {
+  const settings: SettingsValue = {
+    uri: "tcp://127.0.0.1:10300",
+    model: "auto",
+    language: "en",
+  };
+  const environmentCases: [Record<string, string | undefined>, string][] = [
+    [{ PI_ROAM_WHISPER_URI: "not a url" }, "PI_ROAM_WHISPER_URI"],
+    [{ PI_ROAM_WHISPER_MODEL: "" }, "PI_ROAM_WHISPER_MODEL"],
+    [{ PI_ROAM_WHISPER_LANGUAGE: "x".repeat(36) }, "PI_ROAM_WHISPER_LANGUAGE"],
+  ];
+  for (const [env, field] of environmentCases) {
+    const error = errorFrom(() => settingsFromEnv(env));
+    assert.match(error.message, new RegExp(`^${field} `));
+  }
+
+  const settingsCases: [Partial<SettingsValue>, string][] = [
+    [{ uri: "https://example.com" }, "Server URL"],
+    [{ model: "" }, "Model"],
+    [{ language: "x".repeat(36) }, "Language"],
+  ];
+  for (const [change, field] of settingsCases) {
+    const error = errorFrom(() =>
+      endpointFromSettings({ ...settings, ...change }),
+    );
+    assert.match(error.message, new RegExp(`^${field} `));
+    assert.doesNotMatch(error.message, /PI_ROAM_WHISPER_/);
+  }
+});
+
+function errorFrom(run: () => unknown): Error {
+  try {
+    run();
+  } catch (error) {
+    assert(error instanceof Error);
+    return error;
+  }
+  throw new Error("Expected validation to fail");
+}

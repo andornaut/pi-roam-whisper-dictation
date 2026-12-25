@@ -47,6 +47,14 @@ async function holdingSettings<T>(
   );
 }
 
+function restoreEnvironment(name: string, value: string | undefined): void {
+  if (value === undefined) {
+    delete process.env[name];
+  } else {
+    process.env[name] = value;
+  }
+}
+
 beforeEach(async () => {
   fake = await startFakeWyoming();
   oldUri = process.env.PI_ROAM_WHISPER_URI;
@@ -65,21 +73,9 @@ beforeEach(async () => {
 afterEach(async () => {
   await k.close();
   await fake.close();
-  if (oldUri === undefined) {
-    delete process.env.PI_ROAM_WHISPER_URI;
-  } else {
-    process.env.PI_ROAM_WHISPER_URI = oldUri;
-  }
-  if (oldModel === undefined) {
-    delete process.env.PI_ROAM_WHISPER_MODEL;
-  } else {
-    process.env.PI_ROAM_WHISPER_MODEL = oldModel;
-  }
-  if (oldLanguage === undefined) {
-    delete process.env.PI_ROAM_WHISPER_LANGUAGE;
-  } else {
-    process.env.PI_ROAM_WHISPER_LANGUAGE = oldLanguage;
-  }
+  restoreEnvironment("PI_ROAM_WHISPER_URI", oldUri);
+  restoreEnvironment("PI_ROAM_WHISPER_MODEL", oldModel);
+  restoreEnvironment("PI_ROAM_WHISPER_LANGUAGE", oldLanguage);
 });
 
 it("uploads ordered PCM chunks and returns the Wyoming transcript", async () => {
@@ -204,7 +200,12 @@ it("validates settings, denies non-owners, and persists them across reload", asy
       holdingSettings(ann, async (ref, ctx) =>
         ref.configure({ uri: "https://example.com" }, ctx),
       ),
-      /tcp:/,
+      (error: unknown) => {
+        assert(error instanceof Error);
+        assert.match(error.message, /Server URL must use tcp:/);
+        assert.doesNotMatch(error.message, /PI_ROAM_WHISPER_URI/);
+        return true;
+      },
     );
     await holdingSettings(ann, async (ref, ctx) => {
       assert.equal(ref.current.value.uri, other.uri);

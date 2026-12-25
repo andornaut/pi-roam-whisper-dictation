@@ -43,8 +43,47 @@ function length(header: Record<string, unknown>, key: string): number {
   return value === undefined ? 0 : (value as number);
 }
 
+export type FakeWyomingOptions = {
+  readonly transcript?: string | false;
+  readonly host?: string;
+  readonly missingFinal?: boolean;
+  readonly finalData?: Record<string, unknown>;
+  readonly errorText?: string;
+};
+
+function writeResponse(socket: Socket, options: FakeWyomingOptions): void {
+  if (options.missingFinal === true) {
+    socket.write(
+      Buffer.concat([
+        frame("transcript-start"),
+        frame("transcript-chunk", { text: "Partial transcript" }),
+        frame("transcript-stop"),
+      ]),
+    );
+    return;
+  }
+  if (options.errorText !== undefined) {
+    socket.write(frame("error", { text: options.errorText }));
+    return;
+  }
+  if (options.finalData !== undefined) {
+    socket.write(frame("transcript", options.finalData));
+    return;
+  }
+  if (options.transcript === false) {
+    return;
+  }
+  const response = frame("transcript", {
+    text: options.transcript ?? "Never mind.",
+    language: "en",
+  });
+  // Deliberately fragment the response to exercise incremental framing.
+  socket.write(response.subarray(0, 7));
+  setTimeout(() => socket.write(response.subarray(7)), 5);
+}
+
 export async function startFakeWyoming(
-  options: { transcript?: string | false; host?: string } = {},
+  options: FakeWyomingOptions = {},
 ): Promise<FakeWyoming> {
   const events: RecordedEvent[] = [];
   const sockets = new Set<Socket>();
@@ -87,14 +126,8 @@ export async function startFakeWyoming(
         const event = { type: header.type as string, data, payload };
         events.push(event);
         buffer = buffer.subarray(size);
-        if (event.type === "audio-stop" && options.transcript !== false) {
-          const response = frame("transcript", {
-            text: options.transcript ?? "Never mind.",
-            language: "en",
-          });
-          // Deliberately fragment the response to exercise incremental framing.
-          socket.write(response.subarray(0, 7));
-          setTimeout(() => socket.write(response.subarray(7)), 5);
+        if (event.type === "audio-stop") {
+          writeResponse(socket, options);
         }
       }
     });
