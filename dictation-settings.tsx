@@ -128,6 +128,7 @@ function SettingsForm({ held }: { readonly held: SettingsHeld }) {
       data-whisper-settings-form=""
       gap="medium"
     >
+      <RowNote>{t("settingsScope")}</RowNote>
       <Field.Root invalid={invalidField === "uri"}>
         <Field.Label>{t("serverUrl")}</Field.Label>
         <Input

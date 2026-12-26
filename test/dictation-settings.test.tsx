@@ -41,6 +41,8 @@ const initial: SettingsValue = {
   language: "en",
 };
 const ownerNote = "Only the Pi owner can view or change these settings.";
+const scopeNote =
+  "Pi-wide dictation settings. Changes apply to new uploads; active uploads keep their original settings.";
 
 let page: PageStandIns | undefined;
 let current: StandInValue<SettingsValue>;
@@ -222,6 +224,18 @@ it("removes the inline editor when ownership is revoked and restores it on a gra
   await page!.screen.findByText("Anna:true");
   await page!.screen.findByLabelText("Wyoming server URL");
   assert.equal(page!.screen.queryByText(ownerNote), null);
+  assert.deepEqual(page!.errors, []);
+});
+
+it("shows the Pi-wide scope note before the fields", async () => {
+  const { language, model, uri } = await openEditor();
+  const note = page!.screen.getByText(scopeNote);
+  for (const input of [uri, model, language]) {
+    assert.notEqual(
+      note.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING,
+      0,
+    );
+  }
   assert.deepEqual(page!.errors, []);
 });
 

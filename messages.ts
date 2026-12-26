@@ -23,6 +23,8 @@ export const messages = whisperDictationPlugin.messages({
     kindTitle: "Whisper dictation",
     settingsTitle: "Whisper dictation settings",
     settingsDescription: "Wyoming server",
+    settingsScope:
+      "Pi-wide dictation settings. Changes apply to new uploads; active uploads keep their original settings.",
     settingsHelp:
       "Wyoming TCP is unencrypted; use loopback or a trusted private network.",
     settingsOwnerOnly: "Only the Pi owner can view or change these settings.",
