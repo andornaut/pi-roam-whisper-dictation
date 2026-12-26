@@ -121,7 +121,7 @@ async function open(
 async function openEditor(configureOverride?: ConfigureOverride) {
   await open(true, <WhisperSettingsRow />, configureOverride);
   const uri = (await page!.screen.findByLabelText(
-    "Server URL",
+    "Wyoming server URL",
   )) as HTMLInputElement;
   const model = page!.screen.getByLabelText("Model") as HTMLInputElement;
   const language = page!.screen.getByLabelText("Language") as HTMLInputElement;
@@ -194,7 +194,7 @@ it("shows only the owner note to a non-owner", async () => {
   await open(false);
   await page!.screen.findByText("Anna:false");
   await page!.screen.findByText(ownerNote);
-  assert.equal(page!.screen.queryByLabelText("Server URL"), null);
+  assert.equal(page!.screen.queryByLabelText("Wyoming server URL"), null);
   assert.equal(page!.screen.queryByText(initial.uri), null);
   assert.equal(page!.screen.queryByText(initial.model), null);
   assert.equal(page!.screen.queryByText(initial.language), null);
@@ -209,34 +209,30 @@ it("shows only the owner note to a non-owner", async () => {
 
 it("removes the inline editor when ownership is revoked and restores it on a grant", async () => {
   await open(true);
-  const uri = await page!.screen.findByLabelText("Server URL");
+  const uri = await page!.screen.findByLabelText("Wyoming server URL");
   assert.equal((uri as HTMLInputElement).value, initial.uri);
   page!.behavior.setPiPeople([person(false)]);
   await page!.screen.findByText("Anna:false");
   await page!.screen.findByText(ownerNote);
   await waitFor(() =>
-    assert.equal(page!.screen.queryByLabelText("Server URL"), null),
+    assert.equal(page!.screen.queryByLabelText("Wyoming server URL"), null),
   );
 
   page!.behavior.setPiPeople([person(true)]);
   await page!.screen.findByText("Anna:true");
-  await page!.screen.findByLabelText("Server URL");
+  await page!.screen.findByLabelText("Wyoming server URL");
   assert.equal(page!.screen.queryByText(ownerNote), null);
   assert.deepEqual(page!.errors, []);
 });
 
-it("groups the fields, connects their descriptions and has no Save button", async () => {
+it("connects the field descriptions without a server heading or Save button", async () => {
   const { language, model, uri } = await openEditor();
-  const group = page!.screen.getByRole("group", { name: "Wyoming server" });
-  assert.equal(group.tagName, "FIELDSET");
-  const labelledBy = group.getAttribute("aria-labelledby");
-  assert.notEqual(labelledBy, null);
-  assert.equal(
-    document.getElementById(labelledBy!)?.textContent,
-    "Wyoming server",
-  );
+  const form = document.querySelector("[data-whisper-settings-form]");
+  assert.notEqual(form, null);
+  assert.equal(form!.querySelector("fieldset"), null);
+  assert.equal(page!.screen.queryByText("Wyoming server"), null);
   for (const input of [uri, model, language]) {
-    assert.equal(group.contains(input), true);
+    assert.equal(form!.contains(input), true);
   }
   assertDescription(
     uri,
@@ -320,10 +316,10 @@ it("does not write a focus-only or unchanged trimmed blur", async () => {
   assert.deepEqual(page!.errors, []);
 });
 
-it("marks only Server URL invalid for an endpoint validation failure", async () => {
+it("marks only Wyoming server URL invalid for an endpoint validation failure", async () => {
   const { language, model, uri } = await openEditor();
   await assertValidation(uri, [model, language], "https://example.com", {
-    message: /^Server URL must use tcp:/,
+    message: /^Wyoming server URL must use tcp:/,
   });
 });
 
@@ -446,7 +442,7 @@ it("does not let a stale success overwrite a newer draft or show saved", async (
 
 it("shows the editor inline without an intermediate row or sheet", async () => {
   await open(true);
-  await page!.screen.findByLabelText("Server URL");
+  await page!.screen.findByLabelText("Wyoming server URL");
   assert.equal(document.querySelector("[data-whisper-settings-row]"), null);
   assert.equal(document.querySelector("[data-whisper-settings-sheet]"), null);
   assert.notEqual(document.querySelector("[data-whisper-settings-form]"), null);
@@ -469,7 +465,7 @@ async function assertReadOnly(props: RowProps) {
     .closest("[data-whisper-settings-row]");
   assert.notEqual(row, null);
   await page!.user.click(row!);
-  assert.equal(page!.screen.queryByLabelText("Server URL"), null);
+  assert.equal(page!.screen.queryByLabelText("Wyoming server URL"), null);
   assert.deepEqual(page!.errors, []);
 }
 

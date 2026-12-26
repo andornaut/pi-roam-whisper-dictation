@@ -16,7 +16,7 @@ const errorFields = {
     language: "PI_ROAM_WHISPER_LANGUAGE",
   },
   settings: {
-    uri: "Server URL",
+    uri: "Wyoming server URL",
     model: "Model",
     language: "Language",
   },

@@ -1,6 +1,6 @@
 // The Pi owner's Whisper settings part. Non-owners never hold the settings object.
 import { MicIcon } from "@earendil-works/elanor-icons-react/mic";
-import { Field, Fieldset, Input, Stack } from "@earendil-works/elanor-react";
+import { Field, Input, Stack } from "@earendil-works/elanor-react";
 import type { KeptFrom } from "@earendil-works/pi-roam/v1";
 import {
   ErrorLine,
@@ -128,53 +128,48 @@ function SettingsForm({ held }: { readonly held: SettingsHeld }) {
       data-whisper-settings-form=""
       gap="medium"
     >
-      <Fieldset.Root>
-        <Fieldset.Legend>{t("settingsDescription")}</Fieldset.Legend>
-        <Stack align="stretch" gap="medium">
-          <Field.Root invalid={invalidField === "uri"}>
-            <Field.Label>{t("serverUrl")}</Field.Label>
-            <Input
-              autoComplete="off"
-              data-whisper-settings-uri=""
-              onBlur={() => void save()}
-              onKeyDown={submit}
-              onValueChange={edit("uri")}
-              placeholder="tcp://127.0.0.1:10300"
-              readOnly={action.pending}
-              value={shown.uri}
-            />
-            <Field.Description>{t("settingsHelp")}</Field.Description>
-          </Field.Root>
-          <Field.Root invalid={invalidField === "model"}>
-            <Field.Label>{t("model")}</Field.Label>
-            <Input
-              autoComplete="off"
-              data-whisper-settings-model=""
-              onBlur={() => void save()}
-              onKeyDown={submit}
-              onValueChange={edit("model")}
-              placeholder="auto"
-              readOnly={action.pending}
-              value={shown.model}
-            />
-            <Field.Description>{t("modelHint")}</Field.Description>
-          </Field.Root>
-          <Field.Root invalid={invalidField === "language"}>
-            <Field.Label>{t("language")}</Field.Label>
-            <Input
-              autoComplete="off"
-              data-whisper-settings-language=""
-              onBlur={() => void save()}
-              onKeyDown={submit}
-              onValueChange={edit("language")}
-              placeholder="en"
-              readOnly={action.pending}
-              value={shown.language}
-            />
-            <Field.Description>{t("languageHint")}</Field.Description>
-          </Field.Root>
-        </Stack>
-      </Fieldset.Root>
+      <Field.Root invalid={invalidField === "uri"}>
+        <Field.Label>{t("serverUrl")}</Field.Label>
+        <Input
+          autoComplete="off"
+          data-whisper-settings-uri=""
+          onBlur={() => void save()}
+          onKeyDown={submit}
+          onValueChange={edit("uri")}
+          placeholder="tcp://127.0.0.1:10300"
+          readOnly={action.pending}
+          value={shown.uri}
+        />
+        <Field.Description>{t("settingsHelp")}</Field.Description>
+      </Field.Root>
+      <Field.Root invalid={invalidField === "model"}>
+        <Field.Label>{t("model")}</Field.Label>
+        <Input
+          autoComplete="off"
+          data-whisper-settings-model=""
+          onBlur={() => void save()}
+          onKeyDown={submit}
+          onValueChange={edit("model")}
+          placeholder="auto"
+          readOnly={action.pending}
+          value={shown.model}
+        />
+        <Field.Description>{t("modelHint")}</Field.Description>
+      </Field.Root>
+      <Field.Root invalid={invalidField === "language"}>
+        <Field.Label>{t("language")}</Field.Label>
+        <Input
+          autoComplete="off"
+          data-whisper-settings-language=""
+          onBlur={() => void save()}
+          onKeyDown={submit}
+          onValueChange={edit("language")}
+          placeholder="en"
+          readOnly={action.pending}
+          value={shown.language}
+        />
+        <Field.Description>{t("languageHint")}</Field.Description>
+      </Field.Root>
       <ErrorLine text={problem ?? action.error} />
       {saved ? (
         <output data-whisper-settings-saved="">{t("settingsSaved")}</output>
@@ -194,7 +189,7 @@ function sameSettings(left: SettingsValue, right: SettingsValue): boolean {
 function fieldOfProblem(
   problem: string | undefined,
 ): keyof SettingsValue | undefined {
-  if (problem?.startsWith("Server URL")) {
+  if (problem?.startsWith("Wyoming server URL")) {
     return "uri";
   }
   if (problem?.startsWith("Model")) {

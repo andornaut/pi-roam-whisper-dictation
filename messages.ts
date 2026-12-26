@@ -25,7 +25,7 @@ export const messages = whisperDictationPlugin.messages({
     settingsHelp:
       "Wyoming TCP is unencrypted; use loopback or a trusted private network.",
     settingsOwnerOnly: "Only the Pi owner can view or change these settings.",
-    serverUrl: "Server URL",
+    serverUrl: "Wyoming server URL",
     model: "Model",
     modelHint: "Model name sent in the transcribe event",
     language: "Language",

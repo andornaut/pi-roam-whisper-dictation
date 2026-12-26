@@ -160,7 +160,7 @@ async function assertStatic(options: Omit<Options, "owner">) {
 
 it("renders the owner's editor at the thing's home workspace", async () => {
   const on = await open({ owner: true });
-  const uri = await on.screen.findByLabelText("Server URL");
+  const uri = await on.screen.findByLabelText("Wyoming server URL");
   assert.equal((uri as HTMLInputElement).value, initial.uri);
   assert.notEqual(form(), null);
   assert.equal(row(), null);
@@ -191,7 +191,7 @@ it("shows a non-owner only the owner note until ownership is granted", async () 
   );
 
   on.behavior.setPiPeople([person(true)]);
-  await on.screen.findByLabelText("Server URL");
+  await on.screen.findByLabelText("Wyoming server URL");
   assert.equal(on.screen.queryByText(ownerNote), null);
   assert.deepEqual(on.errors, []);
 });

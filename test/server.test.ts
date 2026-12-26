@@ -202,7 +202,7 @@ it("validates settings, denies non-owners, and persists them across reload", asy
       ),
       (error: unknown) => {
         assert(error instanceof Error);
-        assert.match(error.message, /Server URL must use tcp:/);
+        assert.match(error.message, /Wyoming server URL must use tcp:/);
         assert.doesNotMatch(error.message, /PI_ROAM_WHISPER_URI/);
         return true;
       },

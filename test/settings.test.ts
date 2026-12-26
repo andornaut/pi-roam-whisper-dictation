@@ -72,7 +72,7 @@ it("names validation fields for environment and settings contexts", () => {
   }
 
   const settingsCases: [Partial<SettingsValue>, string][] = [
-    [{ uri: "https://example.com" }, "Server URL"],
+    [{ uri: "https://example.com" }, "Wyoming server URL"],
     [{ model: "" }, "Model"],
     [{ language: "x".repeat(36) }, "Language"],
   ];
