@@ -6,6 +6,7 @@ export const messages = whisperDictationPlugin.messages({
     tickUse: "Record and transcribe with the configured Whisper server",
     dictate: "Dictate with Whisper",
     stop: "Stop and transcribe",
+    stopTranscribeAndSend: "Stop, transcribe, and send",
     working: "Processing Whisper dictation",
     retry: "Retry Whisper dictation",
     cancel: "Cancel dictation",

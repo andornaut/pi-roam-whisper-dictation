@@ -2,8 +2,9 @@
 
 import { GraphicEqIcon } from "@earendil-works/elanor-icons-react/graphic-eq";
 import { MicIcon } from "@earendil-works/elanor-icons-react/mic";
+import { SendIcon } from "@earendil-works/elanor-icons-react/send";
 import { StopIcon } from "@earendil-works/elanor-icons-react/stop";
-import { IconButton } from "@earendil-works/elanor-react";
+import { Composer, IconButton } from "@earendil-works/elanor-react";
 import {
   defineFacet,
   type MessagesOf,
@@ -100,13 +101,16 @@ export default defineFacet((_host, self) => {
 
 export function Dictate({ focus, insert, where }: ComposerButtonProps) {
   const { t } = useMessages(messages);
+  const actions = Composer.useActions();
   const dictation = useDictation({
     insert,
     focus,
+    send: () => actions.submit(),
     where,
   });
   const {
     activate,
+    activateAndSend,
     availability,
     busy,
     cancel,
@@ -139,6 +143,17 @@ export function Dictate({ focus, insert, where }: ComposerButtonProps) {
           <MicIcon />
         )}
       </IconButton>
+      {phase === "recording" && (
+        <IconButton
+          aria-label={t("stopTranscribeAndSend")}
+          title={t("stopTranscribeAndSend")}
+          disabled={service === undefined}
+          hierarchy="tertiary"
+          onClick={activateAndSend}
+        >
+          <SendIcon />
+        </IconButton>
+      )}
       {cleanupError !== undefined && (
         <IconButton
           aria-label={t("retryCleanup")}

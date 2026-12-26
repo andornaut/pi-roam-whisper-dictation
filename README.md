@@ -9,12 +9,12 @@ Pi Roam plugin that adds dictation to the composer through a Wyoming Faster Whis
 
 ## Features
 
-- Start, stop and cancel controls with recording, upload and transcription status
+- Start, stop, cancel and explicit send controls with recording, upload and transcription status
 - Browser-side conversion to signed 16-bit little-endian, mono PCM at 16 kHz
 - Ordered, chunked uploads with a 10-minute recording limit
 - A dependency-free Wyoming TCP client with timeouts and cancellation
 - Pi-wide, owner-only endpoint, model and language settings
-- Transcripts inserted at the caret for review, never sent automatically
+- Transcripts inserted at the caret for review by default, with an optional explicit send action
 
 ## Requirements
 
@@ -59,7 +59,7 @@ The same validation applies to environment defaults and settings-page input. The
 
 ### Example configuration
 
-This sanitized drop-in shows complete initial values. Live partial transcripts and automatic sending are not enabled.
+This sanitized drop-in shows complete initial values. Live partial transcripts and sending without an explicit action are not enabled.
 
 ```ini
 # /path/to/pi/whisper-endpoint.conf
@@ -80,12 +80,12 @@ With this initial configuration:
 
 1. Start your Wyoming Faster Whisper server.
 2. Open a Pi Roam composer and press **Dictate with Whisper**.
-3. Speak, then press **Stop and transcribe**. Press **Cancel dictation** while dictation is active to discard the recording. After an error, press **Retry Whisper dictation** to try again.
-4. Review and edit the inserted transcript, then send it yourself.
+3. Speak, then press **Stop and transcribe** to insert the transcript for review, or **Stop, transcribe, and send** to insert it and submit the current composer draft. Press **Cancel dictation** while dictation is active to discard the recording. After an error, press **Retry Whisper dictation** to try again.
+4. With the review flow, review and edit the inserted transcript, then send it yourself. The explicit send button includes any existing draft text plus the final transcript and sends only after successful transcription.
 
-While microphone permission is pending, the button shows **Waiting for microphone permission**. If discovery fails, the plugin shows the loading error and recovers automatically when the service becomes ready. If transcription ends without a valid final transcript, the plugin inserts no text and shows an error; press **Retry Whisper dictation** to try again.
+While microphone permission is pending, the button shows **Waiting for microphone permission**. If discovery fails, the plugin shows the loading error and recovers automatically when the service becomes ready. If transcription ends without a valid final transcript, the plugin inserts no text, sends nothing and shows an error; press **Retry Whisper dictation** to try again.
 
-The plugin inserts only the final transcript. It does not show live partial text or synthesize spoken responses.
+The plugin inserts only the final transcript. The separate send button is visible only while recording; the default stop button never submits. The plugin does not show live partial text or synthesize spoken responses.
 
 ## Privacy and safety
 
@@ -95,14 +95,15 @@ Audio follows this path:
 2. The browser uploads PCM chunks to the Pi Roam server.
 3. The Pi Roam server sends the PCM to the configured Wyoming server.
 4. The transcript returns to the browser and is inserted into the composer.
+5. When the explicit send button was used, the completed draft is submitted through the host composer.
 
 Wyoming TCP is not encrypted. Use a loopback address or a trusted private network.
 
-The plugin does not intentionally write audio or transcripts to Pi Roam's stores or logs. The persisted settings document contains only the endpoint URI, model and language. Finished and cancelled uploads are deleted from memory. Pruning runs when a new upload begins: idle entries are creation-based and expire after ten minutes, while active transcriptions are not pruned. At most four upload sessions are retained at once.
+The plugin does not intentionally write audio or transcripts to Pi Roam's stores or logs itself. An explicit send submits the completed draft through the host composer, which handles that submission normally. The persisted settings document contains only the endpoint URI, model and language. Finished and cancelled uploads are deleted from memory. Pruning runs when a new upload begins: idle entries are creation-based and expire after ten minutes, while active transcriptions are not pruned. At most four upload sessions are retained at once.
 
 The service's Use tick is granted at Viewer level. Anyone with that permission can submit PCM to the owner-configured endpoint through `begin`, `append`, `finish` and `cancel`. Only Pi owners can read or change the endpoint configuration.
 
-The microphone is stopped on success, failure, cancellation and component unmount. Late transcript responses are not inserted after cancellation.
+The microphone is stopped on success, failure, cancellation and component unmount. Late transcript responses are not inserted or submitted after cancellation, failure, stale completion or unmount.
 
 ## Limitations
 

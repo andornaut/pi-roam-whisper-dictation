@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 
+import { Composer, type ComposerValue } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import {
@@ -10,6 +11,7 @@ import {
   standIn,
 } from "@earendil-works/pi-roam/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
+import { useMemo, useState } from "react";
 
 import { WhisperKind } from "../contract.ts";
 import dictationWeb, { Dictate } from "../web.tsx";
@@ -26,6 +28,7 @@ const failedServiceRow = {
   ...serviceRow,
   thing: ids.thing("failed-whisper", WhisperKind),
 } as const;
+const sendLabel = "Stop, transcribe, and send";
 
 type Call = { readonly method: string; readonly args: Record<string, unknown> };
 const calls: Call[] = [];
@@ -38,7 +41,7 @@ let uploadCounter = 0;
 let deferBegin = false;
 let releaseBegin: (() => void) | undefined;
 let deferFinish = false;
-let releaseFinishes: (() => void)[] = [];
+let releaseFinishes: ((error?: Error) => void)[] = [];
 let deferAppend = false;
 let releaseAppends: (() => void)[] = [];
 let deferCancel = false;
@@ -138,6 +141,56 @@ const oldSecureContext = Object.getOwnPropertyDescriptor(
 let page: PageStandIns;
 let inserted: string[];
 let focused: number;
+let submitted: string[];
+
+function composerText(value: ComposerValue): string {
+  return value
+    .map((segment) => (typeof segment === "string" ? segment : segment.label))
+    .join("");
+}
+
+function DictateHarness() {
+  const actions = Composer.useActions();
+  const where = useMemo(() => ({ workspace: pi }), []);
+  return (
+    <Dictate
+      where={where}
+      insert={(value) => {
+        const text = value as string;
+        inserted.push(text);
+        actions.insert(text, { space: true });
+      }}
+      focus={() => {
+        focused += 1;
+      }}
+    />
+  );
+}
+
+function ComposerHarness({ initialDraft }: { readonly initialDraft: string }) {
+  const [value, setValue] = useState<ComposerValue>(
+    initialDraft === "" ? [] : [initialDraft],
+  );
+  return (
+    <Composer.Root
+      value={value}
+      onValueChange={(next) => setValue(next)}
+      toText={composerText}
+      onSubmit={(next) => {
+        submitted.push(composerText(next));
+        setValue([]);
+      }}
+    >
+      <DictateHarness />
+    </Composer.Root>
+  );
+}
+
+function renderDictate(initialDraft = "") {
+  page.render(
+    <ComposerHarness key={initialDraft} initialDraft={initialDraft} />,
+  );
+}
 
 async function openPage(): Promise<PageStandIns> {
   return pageStandIns(
@@ -176,8 +229,14 @@ async function openPage(): Promise<PageStandIns> {
             }
             const result = { text: "Never mind.", language: "en" };
             if (deferFinish) {
-              return new Promise<typeof result>((resolve) => {
-                releaseFinishes.push(() => resolve(result));
+              return new Promise<typeof result>((resolve, reject) => {
+                releaseFinishes.push((error?: Error) => {
+                  if (error === undefined) {
+                    resolve(result);
+                  } else {
+                    reject(error);
+                  }
+                });
               });
             }
             return result;
@@ -233,6 +292,7 @@ beforeEach(async () => {
   finishError = undefined;
   inserted = [];
   focused = 0;
+  submitted = [];
   page = await openPage();
   Object.defineProperty(window, "isSecureContext", {
     configurable: true,
@@ -258,15 +318,7 @@ beforeEach(async () => {
       },
     },
   });
-  page.render(
-    <Dictate
-      where={{ workspace: pi }}
-      insert={(value) => inserted.push(value as string)}
-      focus={() => {
-        focused += 1;
-      }}
-    />,
-  );
+  renderDictate();
 });
 
 afterEach(() => {
@@ -306,12 +358,18 @@ function dictateButton() {
 }
 
 it("records, uploads PCM, and inserts the transcript", async () => {
+  deferFinish = true;
+  assert.equal(page.screen.queryByRole("button", { name: sendLabel }), null);
   await startDictation();
   const stop = await page.screen.findByRole("button", {
     name: "Stop and transcribe",
   });
   await page.user.click(stop);
   await page.user.click(stop);
+  await waitFor(() =>
+    assert.equal(calls.filter((call) => call.method === "finish").length, 1),
+  );
+  releaseFinishes.shift()!();
   await waitFor(() => assert.deepEqual(inserted, ["Never mind. "]));
   assert.deepEqual(
     calls.map((call) => call.method),
@@ -330,7 +388,122 @@ it("records, uploads PCM, and inserts the transcript", async () => {
   );
   assert.equal(trackStops, 1);
   assert.equal(focused, 1);
+  assert.equal(page.screen.queryByRole("button", { name: sendLabel }), null);
+  assert.deepEqual(submitted, []);
   assert.deepEqual(page.errors, []);
+});
+
+it("stops, transcribes, inserts, and sends the current draft", async () => {
+  renderDictate("Existing draft");
+  assert.equal(page.screen.queryByRole("button", { name: sendLabel }), null);
+  await startDictation();
+  const send = await page.screen.findByRole("button", { name: sendLabel });
+  await page.user.click(send);
+  await waitFor(() =>
+    assert.deepEqual(submitted, ["Existing draft Never mind. "]),
+  );
+  assert.deepEqual(inserted, ["Never mind. "]);
+  assert.equal(submitted.length, 1);
+  assert.equal(page.screen.queryByRole("button", { name: sendLabel }), null);
+  assert.deepEqual(page.errors, []);
+});
+
+it("does not send when a deferred finish fails", async () => {
+  deferFinish = true;
+  await startDictation();
+  await page.user.click(
+    await page.screen.findByRole("button", { name: sendLabel }),
+  );
+  await waitFor(() =>
+    assert.equal(calls.filter((call) => call.method === "finish").length, 1),
+  );
+  releaseFinishes.shift()!(new Error("transcription failed"));
+  await page.screen.findByText("transcription failed");
+  assert.deepEqual(inserted, []);
+  assert.deepEqual(submitted, []);
+});
+
+it("does not send when a deferred finish is cancelled", async () => {
+  deferFinish = true;
+  await startDictation();
+  await page.user.click(
+    await page.screen.findByRole("button", { name: sendLabel }),
+  );
+  await waitFor(() =>
+    assert.equal(calls.filter((call) => call.method === "finish").length, 1),
+  );
+  await page.user.click(
+    await page.screen.findByRole("button", { name: "Cancel dictation" }),
+  );
+  await page.screen.findByRole("button", { name: "Dictate with Whisper" });
+  releaseFinishes.shift()!();
+  await new Promise((resolve) => {
+    setTimeout(resolve, 20);
+  });
+  assert.deepEqual(inserted, []);
+  assert.deepEqual(submitted, []);
+});
+
+it("does not send when unmounted during transcription", async () => {
+  deferFinish = true;
+  await startDictation();
+  await page.user.click(
+    await page.screen.findByRole("button", { name: sendLabel }),
+  );
+  await waitFor(() =>
+    assert.equal(calls.filter((call) => call.method === "finish").length, 1),
+  );
+  page.render(null);
+  await new Promise((resolve) => {
+    setTimeout(resolve, 20);
+  });
+  releaseFinishes.shift()!();
+  await new Promise((resolve) => {
+    setTimeout(resolve, 20);
+  });
+  assert.deepEqual(inserted, []);
+  assert.deepEqual(submitted, []);
+  assert.equal(trackStops, 1);
+  assert.deepEqual(page.errors, []);
+});
+
+it("does not send a stale deferred finish", async () => {
+  deferFinish = true;
+  await startDictation();
+  await page.user.click(
+    await page.screen.findByRole("button", { name: sendLabel }),
+  );
+  await waitFor(() =>
+    assert.equal(calls.filter((call) => call.method === "finish").length, 1),
+  );
+  await page.user.click(
+    await page.screen.findByRole("button", { name: "Cancel dictation" }),
+  );
+  await startDictation();
+  releaseFinishes.shift()!();
+  await new Promise((resolve) => {
+    setTimeout(resolve, 20);
+  });
+  assert.deepEqual(inserted, []);
+  assert.deepEqual(submitted, []);
+  await page.user.click(
+    await page.screen.findByRole("button", { name: "Cancel dictation" }),
+  );
+});
+
+it("does not submit twice for duplicate send clicks", async () => {
+  deferFinish = true;
+  await startDictation();
+  const send = await page.screen.findByRole("button", { name: sendLabel });
+  await page.user.click(send);
+  await page.user.click(send);
+  await waitFor(() =>
+    assert.equal(calls.filter((call) => call.method === "finish").length, 1),
+  );
+  releaseFinishes.shift()!();
+  await waitFor(() => assert.equal(submitted.length, 1));
+  assert.deepEqual(submitted, ["Never mind. "]);
+  assert.equal(calls.filter((call) => call.method === "finish").length, 1);
 });
 
 it("cancels recording without transcribing", async () => {

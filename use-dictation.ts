@@ -29,7 +29,12 @@ type Availability =
   | { readonly kind: "unavailable" }
   | { readonly kind: "failed"; readonly error: string }
   | { readonly kind: "ready" };
-type DictationOptions = Pick<ComposerButtonProps, "insert" | "focus" | "where">;
+type DictationOptions = Pick<
+  ComposerButtonProps,
+  "insert" | "focus" | "where"
+> & {
+  readonly send: () => void;
+};
 
 type CancelResult =
   | { readonly kind: "done"; readonly value: unknown }
@@ -97,7 +102,7 @@ function deriveAvailability(
   return { kind: "ready" };
 }
 
-export function useDictation({ focus, insert, where }: DictationOptions) {
+export function useDictation({ focus, insert, send, where }: DictationOptions) {
   const listed = useThings(where.workspace, { kind: WhisperKind });
   const row =
     listed.kind === "ready"
@@ -244,7 +249,10 @@ export function useDictation({ focus, insert, where }: DictationOptions) {
     return result.value;
   };
 
-  const stopAndTranscribe = async (operation: Operation) => {
+  const stopAndTranscribe = async (
+    operation: Operation,
+    sendAfterSuccess = false,
+  ) => {
     if (!isCurrent(operation) || operation.phase !== "recording") {
       return;
     }
@@ -336,8 +344,15 @@ export function useDictation({ focus, insert, where }: DictationOptions) {
         throw new Error("Whisper returned an empty transcript");
       }
       insert(`${text} `);
+      if (!isCurrent(operation)) {
+        return;
+      }
       completeOperation(operation, "idle");
-      focus();
+      if (sendAfterSuccess) {
+        send();
+      } else {
+        focus();
+      }
     } catch (cause) {
       fail(operation, cause);
     }
@@ -457,6 +472,12 @@ export function useDictation({ focus, insert, where }: DictationOptions) {
       void startRecording();
     }
   };
+  const activateAndSend = () => {
+    const operation = operationRef.current;
+    if (operation?.phase === "recording") {
+      void stopAndTranscribe(operation, true);
+    }
+  };
   const retryCleanup = () => {
     if (cleanupError !== undefined) {
       void cancelUpload(cleanupError.operation);
@@ -489,5 +510,6 @@ export function useDictation({ focus, insert, where }: DictationOptions) {
     retryCleanup,
     cancel: cancelCurrent,
     activate,
+    activateAndSend,
   };
 }
