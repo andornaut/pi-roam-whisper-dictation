@@ -393,6 +393,35 @@ it("records, uploads PCM, and inserts the transcript", async () => {
   assert.deepEqual(page.errors, []);
 });
 
+it("places status text before the dictation buttons", async () => {
+  deferMicrophone = true;
+  await startDictation();
+  const waiting = await page.screen.findByText(
+    "Waiting for microphone permission",
+  );
+  const busy = page.screen.getByRole("button", {
+    name: "Processing Whisper dictation",
+  });
+  assert.notEqual(
+    waiting.compareDocumentPosition(busy) & Node.DOCUMENT_POSITION_FOLLOWING,
+    0,
+  );
+
+  releaseMicrophone?.();
+  const recording = await page.screen.findByText(/Recording · \d+s/);
+  for (const name of ["Stop and transcribe", sendLabel, "Cancel dictation"]) {
+    const button = page.screen.getByRole("button", { name });
+    assert.notEqual(
+      recording.compareDocumentPosition(button) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      0,
+    );
+  }
+  await page.user.click(
+    page.screen.getByRole("button", { name: "Cancel dictation" }),
+  );
+});
+
 it("stops, transcribes, inserts, and sends the current draft", async () => {
   renderDictate("Existing draft");
   assert.equal(page.screen.queryByRole("button", { name: sendLabel }), null);

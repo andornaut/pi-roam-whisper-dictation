@@ -124,6 +124,30 @@ export function Dictate({ focus, insert, where }: ComposerButtonProps) {
 
   return (
     <>
+      {/* Text stays before the buttons so the host's right-aligned flex row keeps the buttons anchored. */}
+      {status !== undefined && status !== "" && (
+        <output
+          role={
+            phase === "error" ||
+            (phase === "idle" && availability.kind === "failed")
+              ? "alert"
+              : undefined
+          }
+          aria-live="polite"
+          style={{ fontSize: "0.75rem", opacity: 0.8 }}
+        >
+          {status}
+        </output>
+      )}
+      {cleanupError !== undefined && (
+        <span
+          role="alert"
+          aria-live="polite"
+          style={{ fontSize: "0.75rem", opacity: 0.8 }}
+        >
+          {cleanupError.message}
+        </span>
+      )}
       <IconButton
         aria-label={label}
         title={label}
@@ -174,29 +198,6 @@ export function Dictate({ focus, insert, where }: ComposerButtonProps) {
         >
           <CloseIcon />
         </IconButton>
-      )}
-      {status !== undefined && status !== "" && (
-        <output
-          role={
-            phase === "error" ||
-            (phase === "idle" && availability.kind === "failed")
-              ? "alert"
-              : undefined
-          }
-          aria-live="polite"
-          style={{ fontSize: "0.75rem", opacity: 0.8 }}
-        >
-          {status}
-        </output>
-      )}
-      {cleanupError !== undefined && (
-        <span
-          role="alert"
-          aria-live="polite"
-          style={{ fontSize: "0.75rem", opacity: 0.8 }}
-        >
-          {cleanupError.message}
-        </span>
       )}
     </>
   );
