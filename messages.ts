@@ -4,6 +4,7 @@ import { whisperDictationPlugin } from "./plugin.ts";
 export const messages = whisperDictationPlugin.messages({
   en: {
     tickUse: "Record and transcribe with the configured Whisper server",
+    tickConfigure: "Read or change the Pi-wide Whisper dictation settings",
     dictate: "Dictate with Whisper",
     stop: "Stop and transcribe",
     stopTranscribeAndSend: "Stop, transcribe, and send",

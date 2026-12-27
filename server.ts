@@ -24,10 +24,12 @@ export default defineFacet((host) => {
         return endpointFromSettings(current.value);
       };
       return {
+        settings: () => settings.current,
         begin: async (input, ctx) => uploads.begin(input, await endpoint(ctx)),
         append: async (input) => uploads.append(input),
         finish: async (input, ctx) => uploads.finish(input, ctx.abortSignal),
         cancel: async (input) => uploads.cancel(input),
+        setSettings: (change, ctx) => settings.configure(change, ctx),
       };
     },
   });

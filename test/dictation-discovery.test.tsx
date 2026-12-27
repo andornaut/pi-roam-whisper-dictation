@@ -100,7 +100,12 @@ async function open({
       facets: [{ name: whisperDictationPlugin.name, facet: dictationWeb }],
       serve: [
         settings,
-        standIn(WhisperKind, () => ({
+        standIn(WhisperKind, ({ self }) => ({
+          settings: () => value.watch(self),
+          setSettings: async (change) => {
+            value.set({ ...value.value, ...change });
+            return value.value;
+          },
           begin: async () => ({ upload: "upload" }),
           append: async () => null,
           finish: async () => ({ text: "" }),

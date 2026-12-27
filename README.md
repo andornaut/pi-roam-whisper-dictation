@@ -13,7 +13,7 @@ Pi Roam plugin that adds dictation to the composer through a Wyoming Faster Whis
 - Browser-side conversion to signed 16-bit little-endian, mono PCM at 16 kHz
 - Ordered, chunked uploads with a 10-minute recording limit
 - A dependency-free Wyoming TCP client with timeouts and cancellation
-- Pi-wide, owner-only endpoint, model and language settings
+- Pi-wide endpoint, model and language settings with an owner-only UI and Admin-gated worker API
 - Transcripts inserted at the caret for review by default, with an optional explicit send action
 
 ## Requirements
@@ -41,7 +41,7 @@ This is a Pi Roam plugin. `pi install` does not load it into the `pi` CLI.
 
 ## Configuration
 
-Pi owners manage one Pi-wide Wyoming endpoint, model and language in the central **Plugin settings** app, in the Whisper dictation thing's **Settings**. This is administrative configuration, not a per-person preference, because it controls where microphone audio is sent. Viewers can keep dictating but cannot read or change these settings.
+Pi owners manage one Pi-wide Wyoming endpoint, model and language in the central **Plugin settings** app, in the Whisper dictation thing's **Settings**. This is administrative configuration, not a per-person preference, because it controls where microphone audio is sent. Viewers can keep dictating but cannot read or change these settings. Trusted agents with Configure (Admin) can also use the public worker API below.
 
 Blur writes the complete trimmed server URL, model and language triple only when all fields validate and the triple has changed. The fields are read-only during the atomic write, and a failed draft remains for retry.
 
@@ -56,6 +56,22 @@ The first settings document is seeded from these environment variables. Once set
 | `PI_ROAM_WHISPER_LANGUAGE` | `en`                    | Initial language sent in the `transcribe` event, at most 35 characters. Set it to an empty string to omit the field and use the server's default                              |
 
 The same validation applies to environment defaults and settings-page input. The client sends Wyoming protocol version `1.12.0` and accepts final and streaming transcript events. Only the final transcript is inserted.
+
+### Public worker API
+
+Agents with Configure (Admin) on the Whisper dictation thing can read and partially update the same settings through the public worker tools. Both tools check the grant when called; Viewer dictation access does not expose settings. The owner-only Settings UI and the stored document are unchanged.
+
+```ts
+const current = await tools.andornaut__whisper_dictation__service__read({
+  thing,
+});
+const saved = await tools.andornaut__whisper_dictation__service__configure({
+  thing,
+  change: { model: "small" },
+});
+```
+
+`change` accepts `uri`, `model` and `language`; omitted fields keep their current values. Validation and upload timing are the same as for the UI. The public `@andornaut/pi-roam-whisper-dictation/contract` entry point also exports `WhisperSettings`, `SettingsValue` and `SettingsChange`.
 
 ### Example configuration
 
@@ -101,7 +117,7 @@ Wyoming TCP is not encrypted. Use a loopback address or a trusted private networ
 
 The plugin does not intentionally write audio or transcripts to Pi Roam's stores or logs itself. An explicit send submits the completed draft through the host composer, which handles that submission normally. The persisted settings document contains only the endpoint URI, model and language. Finished and cancelled uploads are deleted from memory. Pruning runs when a new upload begins: idle entries are creation-based and expire after ten minutes, while active transcriptions are not pruned. At most four upload sessions are retained at once.
 
-The service's Use tick is granted at Viewer level. Anyone with that permission can submit PCM to the owner-configured endpoint through `begin`, `append`, `finish` and `cancel`. Only Pi owners can read or change the endpoint configuration.
+The service's Use tick is granted at Viewer level. Anyone with that permission can submit PCM to the owner-configured endpoint through `begin`, `append`, `finish` and `cancel`. The Settings UI is restricted to the Pi owner. Public worker tools require Configure (Admin) on the service thing; Viewer dictation access grants no settings read or write.
 
 The microphone is stopped on success, failure, cancellation and component unmount. Late transcript responses are not inserted or submitted after cancellation, failure, stale completion or unmount.
 

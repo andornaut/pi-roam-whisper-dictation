@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { WhisperSettings } from "@andornaut/pi-roam-whisper-dictation/contract";
 import {
   BACKGROUND_CONTEXT as context,
   type Ctx,
@@ -17,7 +18,6 @@ import {
 import { WhisperKind } from "../contract.ts";
 import { whisperDictationPlugin } from "../plugin.ts";
 import dictationServer from "../server.ts";
-import { WhisperSettings } from "../settings.ts";
 import { type FakeWyoming, startFakeWyoming } from "./fake-wyoming.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));

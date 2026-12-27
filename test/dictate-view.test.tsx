@@ -9,11 +9,13 @@ import {
   type PageStandIns,
   pageStandIns,
   standIn,
+  standInValue,
 } from "@earendil-works/pi-roam/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { useMemo, useState } from "react";
 
 import { WhisperKind } from "../contract.ts";
+import type { SettingsValue } from "../settings.ts";
 import dictationWeb, { Dictate } from "../web.tsx";
 
 const pi = ids.workspace("pi");
@@ -193,6 +195,11 @@ function renderDictate(initialDraft = "") {
 }
 
 async function openPage(): Promise<PageStandIns> {
+  const settings = standInValue<SettingsValue>({
+    uri: "tcp://127.0.0.1:10300",
+    model: "auto",
+    language: "en",
+  });
   return pageStandIns(
     {
       tree: {
@@ -202,7 +209,12 @@ async function openPage(): Promise<PageStandIns> {
         things: [serviceRow],
       },
       serve: [
-        standIn(WhisperKind, () => ({
+        standIn(WhisperKind, ({ self }) => ({
+          settings: () => settings.watch(self),
+          setSettings: async (change) => {
+            settings.set({ ...settings.value, ...change });
+            return settings.value;
+          },
           begin: async (args: Record<string, unknown>) => {
             calls.push({ method: "begin", args });
             const upload = `upload-${++uploadCounter}`;
