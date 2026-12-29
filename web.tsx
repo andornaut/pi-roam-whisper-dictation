@@ -121,11 +121,12 @@ export function Dictate({ focus, insert, where }: ComposerButtonProps) {
   } = dictation;
   const label = dictateLabel(t, dictation);
   const status = dictateStatus(t, dictation);
+  const showStatus = status !== undefined && status !== "";
 
   return (
     <>
       {/* Text stays before the buttons so the host's right-aligned flex row keeps the buttons anchored. */}
-      {status !== undefined && status !== "" && (
+      {(showStatus || busy) && (
         <output
           role={
             phase === "error" ||
@@ -136,6 +137,11 @@ export function Dictate({ focus, insert, where }: ComposerButtonProps) {
           aria-live="polite"
           style={{ fontSize: "0.75rem", opacity: 0.8 }}
         >
+          {busy && (
+            <GraphicEqIcon
+              style={{ marginInlineEnd: "0.35rem", verticalAlign: "middle" }}
+            />
+          )}
           {status}
         </output>
       )}
@@ -159,13 +165,7 @@ export function Dictate({ focus, insert, where }: ComposerButtonProps) {
         hierarchy="tertiary"
         onClick={activate}
       >
-        {phase === "recording" ? (
-          <StopIcon />
-        ) : busy ? (
-          <GraphicEqIcon />
-        ) : (
-          <MicIcon />
-        )}
+        {phase === "recording" ? <StopIcon /> : <MicIcon />}
       </IconButton>
       {phase === "recording" && (
         <IconButton

@@ -434,6 +434,45 @@ it("places status text before the dictation buttons", async () => {
   );
 });
 
+it("places the busy waveform in the status area before the buttons", async () => {
+  deferMicrophone = true;
+  const start = await page.screen.findByRole("button", {
+    name: "Dictate with Whisper",
+  });
+  const microphoneIcon = start.querySelector("svg")?.innerHTML;
+  assert.ok(microphoneIcon);
+  await startDictation();
+  const waiting = await page.screen.findByText(
+    "Waiting for microphone permission",
+  );
+  const output = waiting.closest("output");
+  assert.ok(output instanceof HTMLElement);
+  const waveform = output.querySelector("svg");
+  assert.ok(waveform instanceof SVGElement);
+  assert.equal(waveform.getAttribute("aria-hidden"), "true");
+  const busy = page.screen.getByRole("button", {
+    name: "Processing Whisper dictation",
+  });
+  const cancel = page.screen.getByRole("button", { name: "Cancel dictation" });
+  assert.equal(busy.querySelector("svg")?.innerHTML, microphoneIcon);
+  for (const button of [busy, cancel]) {
+    assert.notEqual(
+      waveform.compareDocumentPosition(button) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      0,
+    );
+  }
+
+  releaseMicrophone?.();
+  const recording = await page.screen.findByText(/Recording · \d+s/);
+  assert.equal(recording.closest("output")?.querySelector("svg"), null);
+  assert.equal(
+    page.screen.getByRole("button", { name: "Cancel dictation" }),
+    cancel,
+  );
+  await page.user.click(cancel);
+});
+
 it("separates send and cancel with a non-interactive vertical divider", async () => {
   await startDictation();
   const send = await page.screen.findByRole("button", { name: sendLabel });
