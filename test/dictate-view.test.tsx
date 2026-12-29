@@ -434,6 +434,25 @@ it("places status text before the dictation buttons", async () => {
   );
 });
 
+it("separates send and cancel with a non-interactive vertical divider", async () => {
+  await startDictation();
+  const send = await page.screen.findByRole("button", { name: sendLabel });
+  const cancel = page.screen.getByRole("button", { name: "Cancel dictation" });
+  const divider = send.nextElementSibling;
+  assert.ok(divider instanceof HTMLSpanElement);
+  assert.equal(divider.nextElementSibling, cancel);
+  assert.equal(divider.getAttribute("aria-hidden"), "true");
+  assert.equal(divider.textContent, "");
+  assert.equal(divider.style.borderLeftWidth, "1px");
+  assert.equal(divider.style.borderLeftStyle, "solid");
+  assert.equal(divider.style.pointerEvents, "none");
+
+  await page.user.click(cancel);
+  await page.screen.findByRole("button", { name: "Dictate with Whisper" });
+  assert.equal(divider.isConnected, false);
+  assert.deepEqual(page.errors, []);
+});
+
 it("stops, transcribes, inserts, and sends the current draft", async () => {
   renderDictate("Existing draft");
   assert.equal(page.screen.queryByRole("button", { name: sendLabel }), null);

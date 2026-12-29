@@ -178,6 +178,20 @@ export function Dictate({ focus, insert, where }: ComposerButtonProps) {
           <SendIcon />
         </IconButton>
       )}
+      {phase === "recording" && (
+        <span
+          aria-hidden="true"
+          style={{
+            alignSelf: "center",
+            borderLeft: "1px solid currentColor",
+            flex: "0 0 auto",
+            height: "1em",
+            marginInline: "0.35rem",
+            opacity: 0.55,
+            pointerEvents: "none",
+          }}
+        />
+      )}
       {cleanupError !== undefined && (
         <IconButton
           aria-label={t("retryCleanup")}
