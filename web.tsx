@@ -158,15 +158,17 @@ export function Dictate({ focus, insert, where }: ComposerButtonProps) {
           {cleanupError.message}
         </span>
       )}
-      <IconButton
-        aria-label={label}
-        title={label}
-        disabled={disabled}
-        hierarchy="tertiary"
-        onClick={activate}
-      >
-        {phase === "recording" ? <StopIcon /> : !disabled && <MicIcon />}
-      </IconButton>
+      {!busy && (
+        <IconButton
+          aria-label={label}
+          title={label}
+          disabled={disabled}
+          hierarchy="tertiary"
+          onClick={activate}
+        >
+          {phase === "recording" ? <StopIcon /> : !disabled && <MicIcon />}
+        </IconButton>
+      )}
       {phase === "recording" && (
         <IconButton
           aria-label={t("stopTranscribeAndSend")}

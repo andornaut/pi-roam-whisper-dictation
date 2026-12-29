@@ -411,11 +411,15 @@ it("places status text before the dictation buttons", async () => {
   const waiting = await page.screen.findByText(
     "Waiting for microphone permission",
   );
-  const busy = page.screen.getByRole("button", {
-    name: "Processing Whisper dictation",
-  });
+  const cancel = page.screen.getByRole("button", { name: "Cancel dictation" });
+  assert.equal(
+    page.screen.queryByRole("button", {
+      name: "Processing Whisper dictation",
+    }),
+    null,
+  );
   assert.notEqual(
-    waiting.compareDocumentPosition(busy) & Node.DOCUMENT_POSITION_FOLLOWING,
+    waiting.compareDocumentPosition(cancel) & Node.DOCUMENT_POSITION_FOLLOWING,
     0,
   );
 
@@ -445,17 +449,17 @@ it("places the busy waveform in the status area before the buttons", async () =>
   const waveform = output.querySelector("svg");
   assert.ok(waveform instanceof SVGElement);
   assert.equal(waveform.getAttribute("aria-hidden"), "true");
-  const busy = page.screen.getByRole("button", {
-    name: "Processing Whisper dictation",
-  });
   const cancel = page.screen.getByRole("button", { name: "Cancel dictation" });
-  for (const button of [busy, cancel]) {
-    assert.notEqual(
-      waveform.compareDocumentPosition(button) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-      0,
-    );
-  }
+  assert.equal(
+    page.screen.queryByRole("button", {
+      name: "Processing Whisper dictation",
+    }),
+    null,
+  );
+  assert.notEqual(
+    waveform.compareDocumentPosition(cancel) & Node.DOCUMENT_POSITION_FOLLOWING,
+    0,
+  );
 
   releaseMicrophone?.();
   const recording = await page.screen.findByText(/Recording · \d+s/);
@@ -470,14 +474,26 @@ it("places the busy waveform in the status area before the buttons", async () =>
 it("shows the divider and hides the microphone while waiting for permission", async () => {
   deferMicrophone = true;
   await startDictation();
-  const busy = await page.screen.findByRole("button", {
-    name: "Processing Whisper dictation",
-  });
+  const waiting = await page.screen.findByText(
+    "Waiting for microphone permission",
+  );
+  const output = waiting.closest("output");
+  assert.ok(output instanceof HTMLElement);
   const cancel = page.screen.getByRole("button", { name: "Cancel dictation" });
-  const divider = busy.nextElementSibling;
+  const divider = cancel.previousElementSibling;
   assert.ok(divider instanceof HTMLSpanElement);
+  assert.equal(divider.previousElementSibling, output);
   assert.equal(divider.nextElementSibling, cancel);
-  assert.equal(busy.querySelector("svg"), null);
+  assert.equal(
+    page.screen.queryByRole("button", {
+      name: "Processing Whisper dictation",
+    }),
+    null,
+  );
+  assert.equal(
+    page.screen.queryByRole("button", { name: "Dictate with Whisper" }),
+    null,
+  );
   assert.equal(divider.getAttribute("aria-hidden"), "true");
   assert.equal(divider.style.pointerEvents, "none");
 
@@ -504,15 +520,20 @@ it("shows the divider and hides the microphone while transcribing", async () => 
   await waitFor(() =>
     assert.equal(calls.filter((call) => call.method === "finish").length, 1),
   );
-  await page.screen.findByText("Transcribing…");
-  const busy = page.screen.getByRole("button", {
-    name: "Processing Whisper dictation",
-  });
+  const transcribing = await page.screen.findByText("Transcribing…");
+  const output = transcribing.closest("output");
+  assert.ok(output instanceof HTMLElement);
   const cancel = page.screen.getByRole("button", { name: "Cancel dictation" });
-  const divider = busy.nextElementSibling;
+  const divider = cancel.previousElementSibling;
   assert.ok(divider instanceof HTMLSpanElement);
+  assert.equal(divider.previousElementSibling, output);
   assert.equal(divider.nextElementSibling, cancel);
-  assert.equal(busy.querySelector("svg"), null);
+  assert.equal(
+    page.screen.queryByRole("button", {
+      name: "Processing Whisper dictation",
+    }),
+    null,
+  );
   assert.equal(divider.getAttribute("aria-hidden"), "true");
   assert.equal(divider.style.pointerEvents, "none");
 
@@ -674,7 +695,7 @@ it("cancels recording without transcribing", async () => {
   assert.deepEqual(inserted, []);
 });
 
-it("ignores a duplicate start while microphone permission is pending", async () => {
+it("does not offer a duplicate start while microphone permission is pending", async () => {
   deferMicrophone = true;
   const start = await page.screen.findByRole("button", {
     name: "Dictate with Whisper",
@@ -684,11 +705,16 @@ it("ignores a duplicate start while microphone permission is pending", async () 
   );
   await page.user.click(start);
   await page.screen.findByText("Waiting for microphone permission");
-  const busy = page.screen.getByRole("button", {
-    name: "Processing Whisper dictation",
-  });
-  assert.equal((busy as HTMLButtonElement).disabled, true);
-  await page.user.click(start);
+  assert.equal(
+    page.screen.queryByRole("button", { name: "Dictate with Whisper" }),
+    null,
+  );
+  assert.equal(
+    page.screen.queryByRole("button", {
+      name: "Processing Whisper dictation",
+    }),
+    null,
+  );
   assert.equal(permissionCalls, 1);
   releaseMicrophone?.();
   await page.screen.findByRole("button", { name: "Stop and transcribe" });
