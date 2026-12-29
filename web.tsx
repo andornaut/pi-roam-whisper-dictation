@@ -165,7 +165,8 @@ export function Dictate({ focus, insert, where }: ComposerButtonProps) {
         hierarchy="tertiary"
         onClick={activate}
       >
-        {phase === "recording" ? <StopIcon /> : <MicIcon />}
+        {phase !== "permission" &&
+          (phase === "recording" ? <StopIcon /> : <MicIcon />)}
       </IconButton>
       {phase === "recording" && (
         <IconButton
@@ -178,7 +179,7 @@ export function Dictate({ focus, insert, where }: ComposerButtonProps) {
           <SendIcon />
         </IconButton>
       )}
-      {phase === "recording" && (
+      {(phase === "recording" || phase === "permission") && (
         <span
           aria-hidden="true"
           style={{

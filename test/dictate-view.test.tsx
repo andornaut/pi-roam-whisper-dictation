@@ -436,11 +436,6 @@ it("places status text before the dictation buttons", async () => {
 
 it("places the busy waveform in the status area before the buttons", async () => {
   deferMicrophone = true;
-  const start = await page.screen.findByRole("button", {
-    name: "Dictate with Whisper",
-  });
-  const microphoneIcon = start.querySelector("svg")?.innerHTML;
-  assert.ok(microphoneIcon);
   await startDictation();
   const waiting = await page.screen.findByText(
     "Waiting for microphone permission",
@@ -454,7 +449,6 @@ it("places the busy waveform in the status area before the buttons", async () =>
     name: "Processing Whisper dictation",
   });
   const cancel = page.screen.getByRole("button", { name: "Cancel dictation" });
-  assert.equal(busy.querySelector("svg")?.innerHTML, microphoneIcon);
   for (const button of [busy, cancel]) {
     assert.notEqual(
       waveform.compareDocumentPosition(button) &
@@ -471,6 +465,27 @@ it("places the busy waveform in the status area before the buttons", async () =>
     cancel,
   );
   await page.user.click(cancel);
+});
+
+it("shows the divider and hides the microphone while waiting for permission", async () => {
+  deferMicrophone = true;
+  await startDictation();
+  const busy = await page.screen.findByRole("button", {
+    name: "Processing Whisper dictation",
+  });
+  const cancel = page.screen.getByRole("button", { name: "Cancel dictation" });
+  const divider = busy.nextElementSibling;
+  assert.ok(divider instanceof HTMLSpanElement);
+  assert.equal(divider.nextElementSibling, cancel);
+  assert.equal(busy.querySelector("svg"), null);
+  assert.equal(divider.getAttribute("aria-hidden"), "true");
+  assert.equal(divider.style.pointerEvents, "none");
+
+  await page.user.click(cancel);
+  releaseMicrophone?.();
+  await page.screen.findByRole("button", { name: "Dictate with Whisper" });
+  assert.equal(divider.isConnected, false);
+  assert.deepEqual(page.errors, []);
 });
 
 it("separates send and cancel with a non-interactive vertical divider", async () => {
