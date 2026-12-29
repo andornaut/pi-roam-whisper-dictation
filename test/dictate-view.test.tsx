@@ -488,6 +488,46 @@ it("shows the divider and hides the microphone while waiting for permission", as
   assert.deepEqual(page.errors, []);
 });
 
+it("shows the divider and hides the microphone while transcribing", async () => {
+  deferFinish = true;
+  const start = await page.screen.findByRole("button", {
+    name: "Dictate with Whisper",
+  });
+  await waitFor(() =>
+    assert.equal((start as HTMLButtonElement).disabled, false),
+  );
+  assert.notEqual(start.querySelector("svg"), null);
+  await page.user.click(start);
+  await page.user.click(
+    await page.screen.findByRole("button", { name: "Stop and transcribe" }),
+  );
+  await waitFor(() =>
+    assert.equal(calls.filter((call) => call.method === "finish").length, 1),
+  );
+  await page.screen.findByText("Transcribing…");
+  const busy = page.screen.getByRole("button", {
+    name: "Processing Whisper dictation",
+  });
+  const cancel = page.screen.getByRole("button", { name: "Cancel dictation" });
+  const divider = busy.nextElementSibling;
+  assert.ok(divider instanceof HTMLSpanElement);
+  assert.equal(divider.nextElementSibling, cancel);
+  assert.equal(busy.querySelector("svg"), null);
+  assert.equal(divider.getAttribute("aria-hidden"), "true");
+  assert.equal(divider.style.pointerEvents, "none");
+
+  releaseFinishes.shift()!();
+  const idle = await page.screen.findByRole("button", {
+    name: "Dictate with Whisper",
+  });
+  await waitFor(() =>
+    assert.equal((idle as HTMLButtonElement).disabled, false),
+  );
+  assert.notEqual(idle.querySelector("svg"), null);
+  assert.equal(divider.isConnected, false);
+  assert.deepEqual(page.errors, []);
+});
+
 it("separates send and cancel with a non-interactive vertical divider", async () => {
   await startDictation();
   const send = await page.screen.findByRole("button", { name: sendLabel });

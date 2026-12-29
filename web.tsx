@@ -122,6 +122,10 @@ export function Dictate({ focus, insert, where }: ComposerButtonProps) {
   const label = dictateLabel(t, dictation);
   const status = dictateStatus(t, dictation);
   const showStatus = status !== undefined && status !== "";
+  const disabled =
+    service === undefined ||
+    busy ||
+    (cleanupError !== undefined && phase !== "recording");
 
   return (
     <>
@@ -157,16 +161,11 @@ export function Dictate({ focus, insert, where }: ComposerButtonProps) {
       <IconButton
         aria-label={label}
         title={label}
-        disabled={
-          service === undefined ||
-          busy ||
-          (cleanupError !== undefined && phase !== "recording")
-        }
+        disabled={disabled}
         hierarchy="tertiary"
         onClick={activate}
       >
-        {phase !== "permission" &&
-          (phase === "recording" ? <StopIcon /> : <MicIcon />)}
+        {phase === "recording" ? <StopIcon /> : !disabled && <MicIcon />}
       </IconButton>
       {phase === "recording" && (
         <IconButton
@@ -179,7 +178,7 @@ export function Dictate({ focus, insert, where }: ComposerButtonProps) {
           <SendIcon />
         </IconButton>
       )}
-      {(phase === "recording" || phase === "permission") && (
+      {(busy || phase === "recording") && (
         <span
           aria-hidden="true"
           style={{
