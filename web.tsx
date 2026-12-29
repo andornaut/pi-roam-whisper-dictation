@@ -121,8 +121,6 @@ export function Dictate({ focus, insert, where }: ComposerButtonProps) {
   } = dictation;
   const label = dictateLabel(t, dictation);
   const status = dictateStatus(t, dictation);
-  const active = phase !== "idle" && phase !== "error";
-  const recording = phase === "recording";
 
   return (
     <>
@@ -150,30 +148,6 @@ export function Dictate({ focus, insert, where }: ComposerButtonProps) {
           {cleanupError.message}
         </span>
       )}
-      {active && (
-        <IconButton
-          aria-label={t("cancel")}
-          title={t("cancel")}
-          hierarchy="tertiary"
-          onClick={cancel}
-        >
-          <CloseIcon />
-        </IconButton>
-      )}
-      {active && (
-        <span
-          aria-hidden="true"
-          style={{
-            alignSelf: "center",
-            borderLeft: "1px solid currentColor",
-            flex: "0 0 auto",
-            height: "1em",
-            marginInline: "0.35rem",
-            opacity: 0.55,
-            pointerEvents: "none",
-          }}
-        />
-      )}
       <IconButton
         aria-label={label}
         title={label}
@@ -193,19 +167,30 @@ export function Dictate({ focus, insert, where }: ComposerButtonProps) {
           <MicIcon />
         )}
       </IconButton>
-      {active && (
+      {phase === "recording" && (
         <IconButton
           aria-label={t("stopTranscribeAndSend")}
           title={t("stopTranscribeAndSend")}
-          disabled={service === undefined || !recording}
+          disabled={service === undefined}
           hierarchy="tertiary"
           onClick={activateAndSend}
-          aria-hidden={recording ? undefined : true}
-          tabIndex={recording ? undefined : -1}
-          style={{ visibility: recording ? "visible" : "hidden" }}
         >
           <SendIcon />
         </IconButton>
+      )}
+      {phase === "recording" && (
+        <span
+          aria-hidden="true"
+          style={{
+            alignSelf: "center",
+            borderLeft: "1px solid currentColor",
+            flex: "0 0 auto",
+            height: "1em",
+            marginInline: "0.35rem",
+            opacity: 0.55,
+            pointerEvents: "none",
+          }}
+        />
       )}
       {cleanupError !== undefined && (
         <IconButton
@@ -216,6 +201,16 @@ export function Dictate({ focus, insert, where }: ComposerButtonProps) {
           disabled={service === undefined}
         >
           <GraphicEqIcon />
+        </IconButton>
+      )}
+      {phase !== "idle" && phase !== "error" && (
+        <IconButton
+          aria-label={t("cancel")}
+          title={t("cancel")}
+          hierarchy="tertiary"
+          onClick={cancel}
+        >
+          <CloseIcon />
         </IconButton>
       )}
     </>

@@ -434,50 +434,22 @@ it("places status text before the dictation buttons", async () => {
   );
 });
 
-it("keeps the active controls stable when recording starts", async () => {
-  deferMicrophone = true;
+it("separates send and cancel with a non-interactive vertical divider", async () => {
   await startDictation();
-  await page.screen.findByText("Waiting for microphone permission");
+  const send = await page.screen.findByRole("button", { name: sendLabel });
   const cancel = page.screen.getByRole("button", { name: "Cancel dictation" });
-  const divider = cancel.nextElementSibling;
-  const busy = page.screen.getByRole("button", {
-    name: "Processing Whisper dictation",
-  });
-  const sendSlot = page.screen.getByTitle(sendLabel) as HTMLButtonElement;
+  const divider = send.nextElementSibling;
   assert.ok(divider instanceof HTMLSpanElement);
-  assert.equal(divider.nextElementSibling, busy);
-  assert.equal(busy.nextElementSibling, sendSlot);
+  assert.equal(divider.nextElementSibling, cancel);
   assert.equal(divider.getAttribute("aria-hidden"), "true");
   assert.equal(divider.textContent, "");
   assert.equal(divider.style.borderLeftWidth, "1px");
   assert.equal(divider.style.borderLeftStyle, "solid");
   assert.equal(divider.style.pointerEvents, "none");
-  assert.equal(sendSlot.style.visibility, "hidden");
-  assert.equal(sendSlot.disabled, true);
-  assert.equal(sendSlot.tabIndex, -1);
-  assert.equal(page.screen.queryByRole("button", { name: sendLabel }), null);
-
-  releaseMicrophone?.();
-  await page.screen.findByText(/Recording · \d+s/);
-  const stop = page.screen.getByRole("button", {
-    name: "Stop and transcribe",
-  });
-  const send = page.screen.getByRole("button", { name: sendLabel });
-  assert.equal(
-    page.screen.getByRole("button", { name: "Cancel dictation" }),
-    cancel,
-  );
-  assert.equal(cancel.nextElementSibling, divider);
-  assert.equal(divider.nextElementSibling, stop);
-  assert.equal(stop.nextElementSibling, send);
-  assert.equal(send, sendSlot);
-  assert.equal(sendSlot.style.visibility, "visible");
-  assert.equal(sendSlot.disabled, false);
 
   await page.user.click(cancel);
   await page.screen.findByRole("button", { name: "Dictate with Whisper" });
   assert.equal(divider.isConnected, false);
-  assert.equal(sendSlot.isConnected, false);
   assert.deepEqual(page.errors, []);
 });
 
